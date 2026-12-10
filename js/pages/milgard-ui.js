@@ -1,9 +1,10 @@
-import { h, fmt, data, settings, estimates, toast, uid, totals, priceWindow, installUnit, addonUnit, installLabel, addonNames, defaultInstall, typeName, colorById, quoteTotalRows, captureView, restoreView, linePriceText, PRICE_PENDING_LABEL, rowAmountText, isAx650Line } from '../core.js';
+import { h, fmt, data, settings, estimates, toast, uid, priceWindow, installUnit, addonUnit, installLabel, addonNames, defaultInstall, typeName, colorById, captureView, restoreView, PRICE_PENDING_LABEL, isAx650Line } from '../core.js';
 import { isMilgardDoorLine, milgardQuote, DOOR_CONFIG, doorColorChoices, doorColorLabel, A250_WINDOW_COLORS, A250_WINDOW_STYLES, a250GlassOptions, styleLimits } from '../milgard.js';
 import { ax650Quote, ax650Description, ax650Groups, ax650Model, ax650Install, parseInches, inchField, AX650_SERIES } from '../ax650.js';
 import { drawingEl } from '../drawings.js';
 import { icon } from '../icons.js';
 import { milgardColorHeld, milgardStyleOffered, milgardUpgradesHeld } from '../held-configs.js';
+import { brandTabs, fillQuote } from './quote-shell.js';
 
 const WINDOW_SERIES = [['V250', 'V250'], ['V300', 'V300'], ['V400', 'V400'], ['A250', 'A250 aluminum']];
 const DOOR_SERIES = [['V300', 'V300'], ['V400', 'V400'], ['A250', 'A250 aluminum'], [AX650_SERIES, 'AX650']];
@@ -231,12 +232,7 @@ export function renderMilgard(root, { calc, persist, rerender }) {
   ensure(calc);
   const wrap = h('div', { class: 'page calc calc-milgard' });
   wrap.append(h('h1', {}, 'Price Calculator'));
-  wrap.append(h('div', { class: 'tabs seg' }, ...data.rates.brands.map((b) => h('button', {
-    type: 'button', class: 'seg-btn' + (b.id === 'milgard' ? ' on' : ''),
-    onclick: () => { calc.brand = b.id; persist(); rerender(); },
-  }, b.name, b.status !== 'active' && h('small', {}, ' soon'))), h('button', {
-    type: 'button', class: 'seg-btn', id: 'tab-prehung', onclick: () => { location.hash = '#/doors'; },
-  }, 'Prehung Doors')));
+  wrap.append(brandTabs({ active: 'milgard', onBrand: (id) => { calc.brand = id; persist(); rerender(); } }));
 
   const priceEl = h('div', { class: 'big', id: 'price-window' }, '—');
   const unitEl = h('div', { class: 'sub', id: 'price-unit' }, 'per unit');
@@ -443,29 +439,21 @@ export function renderMilgard(root, { calc, persist, rerender }) {
   }
 
   function drawQuote() {
-    const e = estimates.current();
-    const t = totals(e);
-    quoteEl.replaceChildren();
-    if (!e.lines.length) {
-      quoteEl.append(h('p', { class: 'muted' }, 'No lines yet'));
-      return;
-    }
-    e.lines.forEach((l, i) => {
-      quoteEl.append(h('div', { class: 'line qdraw' },
-        drawingEl(l, 'qdraw-art', { boxW: 108, boxH: 92 }),
-        h('span', { class: 'qdraw-txt' }, quoteText(l), l.provisional ? h('div', { class: 'provisional-flag' }, 'Provisional price') : null),
-        h('span', { class: 'row nowrap' }, h('b', { class: l.pricePending || l.unavailable ? 'pending-price' : '' }, linePriceText(l)),
-          h('button', { type: 'button', class: 'x', 'aria-label': 'Remove line', onclick: () => { e.lines.splice(i, 1); estimates.persist(); update(); } }, icon('x')))));
+    fillQuote(quoteEl, {
+      describe(l) {
+        return {
+          text: quoteText(l),
+          flag: l.provisional ? h('div', { class: 'provisional-flag' }, 'Provisional price') : null,
+          pending: !!(l.pricePending || l.unavailable),
+        };
+      },
+      onRemove(i) {
+        const e = estimates.current();
+        e.lines.splice(i, 1);
+        estimates.persist();
+        update();
+      },
     });
-    for (const row of quoteTotalRows(t)) {
-      quoteEl.append(h('div', {
-        class: 'line' + (row.strong ? ' strong' : '') + (row.discount ? ' discount' : ''),
-        id: row.id === 'materialsSub' ? 'materials-subtotal' : row.id === 'install' ? 'quote-install' : row.id === 'tax' ? 'quote-tax' : row.id === 'shipping' ? 'quote-shipping' : null,
-      }, h('span', {}, row.label), h('b', { id: row.id === 'install' ? 'quote-install-amt' : null }, rowAmountText(row))));
-      if (row.note) quoteEl.append(h('p', { class: 'fine', id: 'install-tbd-note' }, row.note));
-    }
-    quoteEl.append(h('div', { class: 'line strong' }, h('span', {}, 'Total'), h('b', { id: 'quote-total' }, fmt(t.total))));
-    quoteEl.append(h('a', { class: 'btn', href: '#/estimate', id: 'btn-open-est' }, 'Open estimate'));
   }
 
   function addLine() {

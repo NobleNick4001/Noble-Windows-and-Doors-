@@ -1,8 +1,9 @@
-import { h, fmt, data, estimates, toast, uid, store, linePriceText } from '../core.js';
+import { h, fmt, data, estimates, toast, uid, store, linePriceText, compactWindowLine } from '../core.js';
 import { roomLabelProps } from './milgard-ui.js';
 import { openBrand } from './calculator.js';
 import { icon } from '../icons.js';
 import { drawingEl } from '../drawings.js';
+import { brandTabs, fillQuote } from './quote-shell.js';
 import {
   isPrehungLine, normalizePrehungSheet, defaultPrehungSheet, pricePrehung, stylesFor,
   prehungSummary, applyPrehungSheet, setPrehungWidth, setPrehungChoice, applySheetAdders,
@@ -50,13 +51,12 @@ export function render(root) {
   if (!handings.some((item) => item.id === draft.handing)) draft.handing = handings[0]?.id || '';
 
   const wrap = h('div', { class: 'page calc calc-milgard door-sheet' });
-  wrap.append(h('h1', {}, 'Prehung Doors'));
-  wrap.append(h('div', { class: 'tabs seg', id: 'brand-tabs' },
-    ...data.rates.brands.map((brand) => h('button', {
-      type: 'button', class: 'seg-btn',
-      onclick: () => { openBrand(brand.id); location.hash = '#/calculator'; },
-    }, brand.name, brand.status !== 'active' && h('small', {}, ' soon'))),
-    h('button', { type: 'button', class: 'seg-btn on', id: 'tab-prehung' }, 'Prehung Doors')));
+  wrap.append(h('h1', {}, 'Price Calculator'));
+  wrap.append(brandTabs({
+    active: 'prehung',
+    id: 'brand-tabs',
+    onBrand: (id) => { openBrand(id); location.hash = '#/calculator'; },
+  }));
 
   const setSheet = (patch) => {
     const next = normalizePrehungSheet(cat, { ...sheet, ...patch });
@@ -80,9 +80,12 @@ export function render(root) {
     setSheet({ [key]: [...cur] });
   };
 
+  const preview = applyPrehungSheet(cat, { id: 'preview', label: draft.label || 'Door', handing: draft.handing, qty: 1 }, sheet);
+  setPrehungWidth(cat, preview, draft.widthId);
+
   const menu = h('div', { class: 'card', id: 'door-menu' });
-  menu.append(h('h3', {}, 'Next door starts as'));
-  menu.append(h('p', { class: 'fine' }, 'Style, core, height, and single or double are the starting point for the next door. Change them on each line. Jamb, options, and labor apply to every door, and the price follows that door’s height and core.'));
+  menu.append(h('h3', {}, '1 · Product'));
+  menu.append(h('p', { class: 'fine' }, 'Style, core, height, and single or double are the starting point for the next door. Change them on each line. Jamb and options apply to every door, and the price follows that door’s height and core.'));
   menu.append(h('div', { class: 'lbl' }, 'Style'));
   menu.append(h('div', { class: 'style-tiles' }, stylesFor(cat, sheet.core).map((style) => h('button', {
     type: 'button',
@@ -93,7 +96,6 @@ export function render(root) {
   menu.append(chipRow('Core', cat.cores, sheet.core, (id) => setSheet({ core: id }), 'core-'));
   menu.append(chipRow('Height', cat.heights, sheet.height, (id) => setSheet({ height: id }), 'height-'));
   menu.append(chipRow('Pair', [{ id: 'single', label: 'Single' }, { id: 'double', label: 'Double' }], sheet.double ? 'double' : 'single', (id) => setSheet({ double: id === 'double' }), 'pair-default-'));
-  menu.append(h('div', { class: 'lbl' }, 'Every door'));
   menu.append(chipRow('Jamb', (cat.jambs || []).map((jamb) => ({
     id: jamb.id,
     label: jamb.name,
@@ -110,6 +112,7 @@ export function render(root) {
   menu.append(h('div', { class: 'lbl' }, 'Options'), optionBoxes);
   menu.append(h('p', { class: 'fine' }, 'A double is priced on top of that door. Cut-down follows the door’s core. The jamb add and the ball-catch credit follow the door’s height.'));
 
+  menu.append(h('h3', {}, 'Installation'));
   const laborBoxes = h('div', { class: 'labor-boxes', id: 'door-labor' });
   for (const item of cat.labor || []) {
     const on = (sheet.labor || []).includes(item.id);
@@ -118,8 +121,8 @@ export function render(root) {
       onclick: () => toggleList('labor', item.id),
     }, item.name));
   }
-  menu.append(h('div', { class: 'lbl' }, 'Labor'), laborBoxes);
-  wrap.append(menu);
+  menu.append(laborBoxes);
+  menu.append(h('p', { class: 'fine' }, 'These choices roll into one Installation price on the quote.'));
 
   const roomMsg = h('p', {
     class: 'warn', id: 'room-required', hidden: locationOk ? true : null,
@@ -135,25 +138,27 @@ export function render(root) {
       btn.title = ok ? '' : 'Enter a location (e.g. Kitchen)';
     }
   };
-  const addCard = h('div', { class: 'card', id: 'door-add' });
-  addCard.append(h('h3', {}, 'Add a door'));
-  addCard.append(chipRow('Width', widths, draft.widthId, (id) => { draft.widthId = id; saveDraft(); render(root); }, 'width-'));
-  addCard.append(h('div', { class: 'lbl' }, 'Handing'));
-  addCard.append(h('div', { class: 'hand-picks' }, handings.map((hand) => h('button', {
+  menu.append(chipRow('Width', widths, draft.widthId, (id) => { draft.widthId = id; saveDraft(); render(root); }, 'width-'));
+  menu.append(h('div', { class: 'lbl' }, 'Handing'));
+  menu.append(h('div', { class: 'hand-picks' }, handings.map((hand) => h('button', {
     type: 'button',
     class: 'chip pick' + (hand.id === draft.handing ? ' on' : ''),
     id: 'hand-' + hand.id,
     onclick: () => { draft.handing = hand.id; saveDraft(); render(root); },
   }, hand.name))));
-  addCard.append(h('label', { class: 'field room-label' },
+  menu.append(h('div', { class: 'room-size' }, h('label', { class: 'field room-label' },
     h('span', { class: 'lbl' }, 'Room / location'),
     h('input', {
       type: 'text', id: 'in-label', value: draft.label || '', placeholder: 'e.g. Kitchen',
       autocomplete: 'off', autocorrect: 'off', autocapitalize: 'off', spellcheck: 'false',
       ...roomLabelProps(() => draft.label || '', setRoom),
     }),
-    roomMsg));
+    roomMsg)));
+
+  const quoteEl = h('div', { id: 'quote-body' });
   const dock = h('div', { class: 'card price price-dock', id: 'door-price-dock' },
+    h('h3', {}, '2 · Price'),
+    drawingEl(preview, 'calc-drawing', { boxW: 160, boxH: 210 }),
     h('div', { class: 'big', id: 'door-price' }, fmt(priced.material)),
     h('div', { class: 'sub' }, 'this door'),
     h('button', {
@@ -162,47 +167,31 @@ export function render(root) {
       title: locationOk ? '' : 'Enter a location (e.g. Kitchen)',
       onclick: () => addDoor(root),
     }, icon('plus'), 'Add'));
-  wrap.append(addCard);
-  wrap.append(dock);
-
-  const list = h('div', { class: 'card', id: 'door-lines' });
-  list.append(h('h3', {}, 'Doors on this estimate'));
-  const doors = (estimate.lines || []).filter(isPrehungLine);
-  if (!doors.length) list.append(h('p', { class: 'muted', id: 'door-empty' }, 'No doors on this estimate yet.'));
-  doors.forEach((line) => {
-    const summary = prehungSummary(cat, line);
-    const choose = (patch) => {
-      setPrehungChoice(cat, line, patch);
+  const quoteCard = h('div', { class: 'card', id: 'door-lines' }, h('h3', {}, '3 · Quote'), quoteEl);
+  wrap.append(h('div', { class: 'two' }, menu, h('div', { class: 'col sticky' }, dock, quoteCard)));
+  fillQuote(quoteEl, {
+    describe(l) {
+      const c = compactWindowLine(l);
+      return { text: c.title, detail: c.detail, pending: !!(l.pricePending || l.unpriced || l.unavailable || l.quoteRequired) };
+    },
+    onRemove(i) {
+      estimate.lines.splice(i, 1);
       estimates.persist();
       render(root);
-    };
-    list.append(h('div', { class: 'door-line', id: 'sheet-door-' + line.id },
-      drawingEl(line, 'line-drawing', { boxW: 168, boxH: 220 }),
-      h('div', { class: 'qdraw-txt' },
-        h('b', {}, line.label || 'Door'),
-        h('div', { class: 'muted' }, summary.title),
-        h('div', { class: 'fine' }, summary.detail)),
-      h('b', { class: 'door-total' }, linePriceText(line)),
-      h('button', {
-        type: 'button', class: 'x', 'aria-label': 'Remove door',
-        onclick: () => {
-          estimate.lines = estimate.lines.filter((item) => item.id !== line.id);
-          estimates.persist();
-          render(root);
-        },
-      }, icon('x')),
-      lineChoices(cat, line, 'door-' + line.id + '-', choose)));
+    },
+    tail(l) {
+      if (!isPrehungLine(l)) return null;
+      const choose = (patch) => {
+        if (patch && Object.keys(patch).length) setPrehungChoice(cat, l, patch);
+        estimates.persist();
+        render(root);
+      };
+      return lineChoices(cat, l, 'door-' + l.id + '-', choose);
+    },
   });
-  if (doors.length) {
-    const labor = doors.reduce((sum, line) => sum + (Number(line.installUnit) || 0) * (Number(line.qty) || 1), 0);
-    list.append(h('div', { class: 'line strong', id: 'door-install' },
-      h('span', {}, 'Installation'), h('b', {}, fmt(labor))));
-    list.append(h('p', { class: 'fine' }, 'Installation is one combined price for these doors. The estimate rolls it in with any window labor.'));
-    list.append(h('a', { class: 'btn', href: '#/estimate', id: 'btn-open-est' }, 'Open estimate'));
-  }
-  wrap.append(list);
   root.replaceChildren(wrap);
 }
+
 
 function lineChoices(cat, line, idPrefix, onChange) {
   const spec = line.prehung || {};

@@ -101,7 +101,7 @@ settings = json.load(open('data/settings.default.json'))
 check(settings.get('rateSet') == 'p75', 'default rate set is P75')
 
 sw = open('sw.js').read()
-check("const CACHE = 'nwd-sales-v78-ux-fixes'" in sw, 'service worker cache should be nwd-sales-v78-ux-fixes')
+check("const CACHE = 'nwd-sales-v79-quote-layout'" in sw, 'service worker cache should be nwd-sales-v79-quote-layout')
 check('js/vendor/supabase-js-2.119.0.mjs' in sw, 'vendored supabase-js should be precached')
 check(os.path.isfile('js/vendor/supabase-js-2.119.0.mjs'), 'vendored supabase-js bundle missing')
 cloud = open('js/cloud.js').read()
