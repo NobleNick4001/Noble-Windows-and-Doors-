@@ -1,7 +1,8 @@
-import { h, fmt, data, settings, brandById, typeName, colorById, priceWindow, installUnit, addonUnit, addonNames, installLabel, installType, defaultInstall, estimates, toast, store, uid, totals, quoteTotalRows, lineAddonDefs, isAutoAddon, addonName, setLineAddon, fittedIncludes, isCustomLine, needsFrameWarning, FRAME_TYPE_WARNING, captureView, restoreView, seriesColorIds, sizeLimitText, isIntegralType, ARCH_OVER, FLUSH_FIN_NOTE, rowAmountText, chooseAndersenFrame, chooseAndersenInstall, syncAndersenFlushAddon } from '../core.js';
+import { h, fmt, data, settings, brandById, typeName, colorById, priceWindow, installUnit, addonUnit, addonNames, installLabel, installType, defaultInstall, estimates, toast, store, uid, totals, quoteTotalRows, lineAddonDefs, isAutoAddon, addonName, setLineAddon, fittedIncludes, isCustomLine, needsFrameWarning, FRAME_TYPE_WARNING, captureView, restoreView, seriesColorIds, sizeLimitText, isIntegralType, ARCH_OVER, FLUSH_FIN_NOTE, rowAmountText, chooseAndersenFrame, chooseAndersenInstall, syncAndersenFlushAddon, compactWindowLine } from '../core.js';
 import { parseInches, inchField } from '../ax650.js';
 import { renderMilgard, roomLabelProps, doorInstallEditor } from './milgard-ui.js';
 import { renderPrl } from './prl-ui.js';
+import { brandTabs, fillQuote, pickRow } from './quote-shell.js';
 import { frameSVG } from '../frames.js';
 import { drawingEl } from '../drawings.js';
 import { icon as uiIcon } from '../icons.js';
@@ -97,11 +98,11 @@ export function upgradeEditor(line, onChange, idp = 'opt-') {
   const extra = entries.filter(([id]) => !GL.includes(id));
   const mk = ([id, def]) => {
     const on = (line.addons || []).includes(id) || (line.options || []).includes(id) || (id === 'grids' && (line.options || []).includes('grids-colonial'));
-    return h('label', { class: 'check' }, h('input', { type: 'checkbox', id: idp + id, checked: on ? 'checked' : null, onchange: (e) => { setLineAddon(line, id, e.target.checked); onChange(); } }), h('span', {}, addonName(id, def)));
+    return h('label', { class: 'check' }, h('input', { type: 'checkbox', id: idp + id, checked: on ? 'checked' : null, onchange: (e) => { setLineAddon(line, id, e.target.checked); onChange(); } }), h('span', {}, upgradeLabel(id, def)));
   };
   return h('div', {},
     h('div', { class: 'cols2' }, h('div', {}, h('b', {}, 'Glass'), glass.map(mk)), h('div', {}, h('b', {}, 'Upgrades'), extra.map(mk))),
-    autoOn.length ? h('p', { class: 'fine', id: idp + '-auto-addons' }, 'Added for the frame type: ' + autoOn.map(([id, d]) => addonName(id, d)).join(', ') + '.') : null,
+    autoOn.length ? h('p', { class: 'fine', id: idp + '-auto-addons' }, 'Added for the frame type: ' + autoOn.map(([id, d]) => upgradeLabel(id, d)).join(', ') + '.') : null,
     fittedIncludes(line) ? h('p', { class: 'fine' }, fittedIncludes(line)) : null);
 }
 export function customPriceFields(line, onChange, idp = 'in') {
@@ -163,6 +164,63 @@ export function stepper(label, value, onChange, { step = 1, min = 0, unit = '', 
     h('div', { class: 'row nowrap' }, h('button', { type: 'button', class: 'btn sq', 'aria-label': 'Decrease ' + label, onclick: () => bump(-step) }, uiIcon('minus')), input, h('button', { type: 'button', class: 'btn sq', 'aria-label': 'Increase ' + label, onclick: () => bump(step) }, uiIcon('plus'))));
 }
 
+function upgradeLabel(id, def) {
+  const name = addonName(id, def);
+  if (id === 'tempered' && /keeps/i.test(name)) return 'Tempered glass';
+  return name;
+}
+
+function toggleChip(id, label, on, flip) {
+  return h('button', {
+    type: 'button', class: 'chip pick' + (on ? ' on' : ''), id,
+    onclick: (e) => {
+      const next = !e.currentTarget.classList.contains('on');
+      e.currentTarget.classList.toggle('on', next);
+      flip(next);
+    },
+  }, label);
+}
+
+// Same upgrades as the estimate editor, drawn as the Milgard pick chips.
+function upgradeBoxes(line, onChange, idp = 'opt-') {
+  if (line.type === 'custom_supplier' || (isCustomLine(line) && !lineAddonDefs(line))) {
+    return h('p', { class: 'fine' }, 'Custom unit: the supplier price is the material price. Glass and grid upcharges are not added.');
+  }
+  const defs = lineAddonDefs(line);
+  if (!defs) {
+    const glass = data.options.glass.map((o) => toggleChip(idp + o.id, o.name, (line.options || []).includes(o.id), (next) => {
+      line.options = next ? [...(line.options || []), o.id] : (line.options || []).filter((x) => x !== o.id);
+      if (o.id === 'obscure' && !next) {
+        const ids = new Set((data.obscureGlass?.patterns || []).map((p) => p.id));
+        line.options = line.options.filter((id) => !ids.has(id));
+      }
+      onChange();
+    }));
+    const extra = data.options.frame.map((o) => toggleChip(idp + o.id, o.name, (line.options || []).includes(o.id), (next) => {
+      line.options = next ? [...(line.options || []), o.id] : (line.options || []).filter((x) => x !== o.id);
+      onChange();
+    }));
+    return h('div', {}, h('div', { class: 'lbl' }, 'Glass'), h('div', { class: 'chips' }, glass), h('div', { class: 'lbl' }, 'Upgrades'), h('div', { class: 'chips' }, extra));
+  }
+  const autoOn = Object.entries(defs).filter(([, d]) => isAutoAddon(d) && d.auto === `frameType:${line.install?.frameType}`);
+  const entries = Object.entries(defs).filter(([, d]) => !isAutoAddon(d) && d.type !== 'flushFin');
+  if (!entries.length) return h('p', { class: 'fine' }, fittedIncludes(line) || 'No extra glass upcharges on this series.');
+  const GL = ['tempered', 'tempered_lower', 'laminated', 'obscure'];
+  const group = (items) => h('div', { class: 'chips' }, items.map(([id, def]) => {
+    const on = (line.addons || []).includes(id) || (line.options || []).includes(id) || (id === 'grids' && (line.options || []).includes('grids-colonial'));
+    return toggleChip(idp + id, upgradeLabel(id, def), on, (next) => { setLineAddon(line, id, next); onChange(); });
+  }));
+  const glass = entries.filter(([id]) => GL.includes(id));
+  const extra = entries.filter(([id]) => !GL.includes(id));
+  return h('div', {},
+    glass.length ? h('div', { class: 'lbl' }, 'Glass') : null,
+    glass.length ? group(glass) : null,
+    extra.length ? h('div', { class: 'lbl' }, 'Upgrades') : null,
+    extra.length ? group(extra) : null,
+    autoOn.length ? h('p', { class: 'fine', id: idp + '-auto-addons' }, 'Added for the frame type: ' + autoOn.map(([id, d]) => upgradeLabel(id, d)).join(', ') + '.') : null,
+    fittedIncludes(line) ? h('p', { class: 'fine' }, fittedIncludes(line)) : null);
+}
+
 function andersenInstallNote(line, inst, idp) {
   if (line?.brand !== 'andersen' || line.type === 'patio_door_2p') return null;
   const frame = inst?.frameType || '';
@@ -220,6 +278,77 @@ export function installEditor(inst, onChange, idp = 'inst', line = null) {
     h('label', { class: 'field' }, h('span', { class: 'lbl' }, 'Override install price ($ per window, optional)'), h('input', { type: 'text', inputmode: 'decimal', id: idp + '-override', value: inst.override ?? '', placeholder: 'leave blank to use the price above', oninput: (e) => { const v = e.target.value.replace(/[^0-9.]/g, ''); inst.override = v === '' ? null : v; onChange(); } })));
 }
 
+// Quoting page: frame and labor are the same clickable boxes as Milgard. The estimate editor keeps the selects.
+function builderInstall(calc, persist, rerender, update) {
+  if (calc.type === 'patio_door_2p') {
+    return doorInstallEditor(calc, (full) => { persist(); full ? rerender() : update(); }, 'calc-door');
+  }
+  const frames = data.frameTypes?.types || [];
+  const pickFrame = (id) => {
+    if (calc.brand === 'andersen') chooseAndersenFrame(calc, id);
+    else {
+      calc.install.frameType = id || null;
+      const ft = frames.find((f) => f.id === id);
+      if (ft?.installType) calc.install.type = ft.installType;
+    }
+    persist();
+    rerender();
+  };
+  const pickLabor = (id) => {
+    if (calc.brand === 'andersen') chooseAndersenInstall(calc, id);
+    else {
+      calc.install.type = id;
+      const match = frames.find((f) => f.installType === id);
+      calc.install.frameType = match ? match.id : null;
+    }
+    persist();
+    rerender();
+  };
+  const frameBoxes = frames.length ? h('div', {},
+    h('div', { class: 'lbl' }, 'Frame'),
+    h('div', { class: 'labor-boxes', id: 'frame-types' }, frames.map((f) => h('button', {
+      type: 'button', class: 'labor-box' + (calc.install.frameType === f.id ? ' on' : ''), id: 'frame-' + f.id,
+      onclick: () => pickFrame(f.id),
+    }, f.name)))) : null;
+  const laborBoxes = h('div', { class: 'labor-boxes', id: 'win-labor' }, data.install.types.map((t) => h('button', {
+    type: 'button', class: 'labor-box' + (calc.install.type === t.id ? ' on' : ''), id: 'labor-' + t.id,
+    onclick: () => pickLabor(t.id),
+  }, t.name, t.custom ? h('small', {}, 'type a price') : null)));
+  const custom = calc.install.type === 'custom'
+    ? h('label', { class: 'field' }, h('span', { class: 'lbl' }, 'Custom labor price (each)'), h('input', {
+      type: 'text', inputmode: 'decimal', id: 'labor-custom', value: calc.install.custom ?? '', placeholder: '$',
+      oninput: (e) => { calc.install.custom = decimalText(e.target.value); persist(); update(); },
+    }))
+    : null;
+  const adds = h('div', { class: 'labor-boxes' }, data.install.surcharges.map((s) => {
+    const on = (calc.install.surcharges || []).includes(s.id);
+    return h('button', {
+      type: 'button', class: 'chip pick labor-add' + (on ? ' on' : ''), id: 'addon-' + s.id,
+      onclick: () => {
+        const cur = new Set(calc.install.surcharges || []);
+        if (cur.has(s.id)) cur.delete(s.id); else cur.add(s.id);
+        calc.install.surcharges = [...cur];
+        persist();
+        rerender();
+      },
+    }, s.name);
+  }));
+  const frameWarn = needsFrameWarning({ brand: calc.brand, series: calc.series, install: calc.install })
+    ? h('p', { class: 'warn frame-warn', id: 'frame-warn' }, FRAME_TYPE_WARNING) : null;
+  return h('div', {},
+    frameBoxes,
+    laborBoxes,
+    custom,
+    andersenInstallNote(calc, calc.install, 'calc-inst'),
+    frameWarn,
+    h('div', { class: 'lbl' }, 'Add-ons'),
+    adds,
+    h('label', { class: 'field' }, h('span', { class: 'lbl' }, 'Override install price ($ per window, optional)'), h('input', {
+      type: 'text', inputmode: 'decimal', id: 'calc-inst-override', value: calc.install.override ?? '', placeholder: 'leave blank to use the price above',
+      oninput: (e) => { const v = e.target.value.replace(/[^0-9.]/g, ''); calc.install.override = v === '' ? null : v; persist(); update(); },
+    })));
+}
+
 function focusRoom() {
   requestAnimationFrame(() => {
     const el = document.getElementById('in-label');
@@ -231,18 +360,19 @@ function focusRoom() {
 
 export function render(root) {
   const brand = normalize();
+  function rerender() { render(root); }
   if (brand.id === 'milgard') {
-    renderMilgard(root, { calc, persist, rerender: () => render(root) });
+    renderMilgard(root, { calc, persist, rerender });
     return;
   }
   if (brand.id === 'prl') {
-    renderPrl(root, { calc, persist, rerender: () => render(root) });
+    renderPrl(root, { calc, persist, rerender });
     return;
   }
   const view = captureView();
-  const wrap = h('div', { class: 'page calc' });
-  const tabs = h('div', { class: 'tabs seg' }, ...data.rates.brands.map((b) => h('button', { type: 'button', class: 'seg-btn' + (b.id === calc.brand ? ' on' : ''), onclick: () => { calc.brand = b.id; persist(); rerender(); } }, b.name, b.status !== 'active' && h('small', {}, ' soon'))), h('button', { type: 'button', class: 'seg-btn', id: 'tab-prehung', onclick: () => { location.hash = '#/doors'; } }, 'Prehung Doors'));
-  wrap.append(h('h1', {}, 'Price Calculator'), tabs);
+  const wrap = h('div', { class: 'page calc calc-milgard' });
+  wrap.append(h('h1', {}, 'Price Calculator'));
+  wrap.append(brandTabs({ active: calc.brand, onBrand: (id) => { calc.brand = id; persist(); rerender(); } }));
 
   if (brand.status !== 'active' || !brand.series.length) {
     wrap.append(h('div', { class: 'card soon' }, h('h2', {}, `${brand.name} rates coming soon`),
@@ -260,46 +390,77 @@ export function render(root) {
   typeIds.push('custom_supplier');
   const args = () => ({ brand: calc.brand, series: calc.series, color: calc.color, type: calc.type, w: parseFloat(calc.w), h: parseFloat(calc.h), qty: parseInt(calc.qty) || 1, unitsPerLine: integral ? 1 : (Number(calc.unitsPerLine) || 1), options: calc.options, addons: calc.addons, supplierPrice: calc.supplierPrice, customDescription: calc.customDescription, install: calc.install });
 
+  const priceEl = h('div', { class: 'big', id: 'price-window' }, '—');
+  const unitEl = h('div', { class: 'sub', id: 'price-unit' }, 'per unit');
+  const notesEl = h('div', { id: 'price-notes' });
+  const errEl = h('div', { class: 'size-err', id: 'size-err' });
+  const addBtn = h('button', { type: 'button', class: 'btn primary xl', id: 'btn-add' }, uiIcon('plus'), 'Add');
+  const quoteEl = h('div', { id: 'quote-body' });
+  const drawHost = h('div', { id: 'calc-drawing' });
+
   const roomMsg = h('p', { class: 'warn', id: 'room-required', hidden: String(calc.label || '').trim() ? true : null }, 'Enter a location (e.g. Kitchen)');
   const setRoom = (v) => { calc.label = v; persist(); update(); };
-  const left = h('div', { class: 'col' });
-  left.append(
-    h('div', { class: 'card' }, h('h3', {}, 'Series'), h('div', { class: 'chips' }, brand.series.map((s) => h('button', { class: 'chip' + (s.id === calc.series ? ' on' : ''), onclick: () => { calc.series = s.id; persist(); rerender(); } }, s.name)))),
-    h('div', { class: 'card' }, h('h3', {}, series.id === '8900' ? 'Door type' : 'Window type'), h('div', { class: 'tiles' }, typeIds.map((t) => h('button', { class: 'tile' + (t === calc.type ? ' on' : ''), onclick: () => { calc.type = t; persist(); rerender(); } }, icon(t, frameKeyFor(calc.color)), h('span', {}, typeName(t)))))),
-    h('div', { class: 'card' }, h('h3', {}, 'Size'),
-      h('div', { class: 'room-size' },
-        h('label', { class: 'field room-label' }, h('span', { class: 'lbl' }, 'Room / location'), h('input', {
-          type: 'text', id: 'in-label', value: calc.label || '', placeholder: 'e.g. Kitchen',
-          autocomplete: 'off', autocorrect: 'off', autocapitalize: 'off', spellcheck: 'false',
-          ...roomLabelProps(() => calc.label || '', setRoom),
-        }), roomMsg),
-        h('div', { class: 'grid3' }, stepper('Width', calc.w, (v) => { calc.w = v; persist(); update(); }, { unit: 'in', step: 1, id: 'in-w' }), stepper('Height', calc.h, (v) => { calc.h = v; persist(); update(); }, { unit: 'in', step: 1, id: 'in-h' }), stepper('Qty', calc.qty, (v) => { calc.qty = v; persist(); update(); }, { step: 1, min: 1, id: 'in-q' }))),
-      h('p', { class: 'fine', id: 'size-limit' }, sizeLimitText(args())),
-      h('p', { class: 'warn size-err', id: 'size-err', hidden: true }, ''),
-      h('p', { class: 'verify-iq', id: 'verify-iq', hidden: true }, 'Verify this size in iQ'),
-      archOver
-        ? h('p', { class: 'fine', id: 'arch-over-note' }, 'Arch over the slider is two lines: the equal-leg arch at this width (rise about one quarter of the width) and the slider at this width and height. No mull charge. Andersen has no eyebrow.')
-        : integral
-        ? h('p', { class: 'fine', id: 'twin-note' }, 'This is one factory twin. Enter the overall width and height. The price is for that combined unit, not two single windows. Quantity is how many twins.')
-        : stepper('Units in this line', calc.unitsPerLine, (v) => { calc.unitsPerLine = v; persist(); update(); }, { step: 1, min: 1, id: 'in-units' }),
-      integral ? null : h('p', { class: 'fine' }, calc.brand === 'andersen' && (calc.type === 'vslider' || calc.type === 'casement')
-        ? 'A factory mull is this many separate units, each priced at this size. A factory twin is its own type and is priced once at the overall width.'
-        : 'A factory mull is this many units, each priced at this size. There is no separate mull charge.'),
-      customPriceFields(calc, () => { persist(); update(); })),
-    h('div', { class: 'card' }, h('h3', {}, 'Frame color'), h('div', { class: 'swatches' }, colors.map((c) => { const cd = colorById(c); return h('button', { class: 'swatch' + (c === calc.color ? ' on' : ''), onclick: () => { calc.color = c; persist(); rerender(); } }, h('i', { style: `background:${cd.swatch}` }), h('span', {}, cd.name)); }))),
-    h('details', { class: 'card', open: true }, h('summary', {}, h('h3', { style: 'display:inline' }, 'Glass & upgrades')),
-      upgradeEditor(calc, () => { persist(); update(); }, 'opt-'),
-      calc.series === 'V400' ? h('p', { class: 'fine' }, 'Composite units: choose Custom unit and enter the supplier price.') : null),
-    h('details', { class: 'card', open: true }, h('summary', {}, h('h3', { style: 'display:inline' }, 'Installation')),
-      calc.type === 'patio_door_2p'
-        ? doorInstallEditor(calc, (rerenderNeeded) => { persist(); rerenderNeeded ? rerender() : update(); }, 'calc-door')
-        : installEditor(calc.install, (rerenderNeeded) => { persist(); rerenderNeeded ? rerender() : update(); }, 'calc-inst', calc)),
-  );
+  const onSize = (key) => (e) => {
+    const cleaned = decimalText(e.target.value);
+    if (e.target.value !== cleaned) e.target.value = cleaned;
+    calc[key] = cleaned;
+    persist();
+    update();
+  };
+  const sizeAttrs = { type: 'text', inputmode: 'decimal', pattern: '[0-9]*', enterkeyhint: 'next', placeholder: '0', autocomplete: 'off' };
+  const door = calc.type === 'patio_door_2p' || calc.series === '8900';
+  const intro = calc.brand === 'andersen'
+    ? 'Unit size, in inches, in 1/8 inch steps. Dual-Pane Low-E SmartSun is included.'
+    : calc.brand === 'iwc'
+      ? 'Xtreme Low-E is included. 8900 doors include the deluxe screen, tempered glass, stainless rollers, and a flush handle.'
+      : `${brand.name}. Enter the size to see the price.`;
 
-  const priceBox = h('div', { class: 'card price price-dock', id: 'pricebox' });
-  const right = h('div', { class: 'col sticky' }, priceBox, miniEstimate());
+  const left = h('div', { class: 'card' });
+  left.append(h('h3', {}, '1 · Product'));
+  left.append(h('p', { class: 'fine' }, intro));
+  left.append(pickRow('Series', brand.series.map((s) => [s.id, s.name]), calc.series, (id) => { calc.series = id; persist(); rerender(); }));
+  left.append(pickRow(door ? 'Door' : 'Style', typeIds.map((t) => [t, typeName(t)]), calc.type, (id) => { calc.type = id; persist(); rerender(); }));
+  if (archOver) left.append(h('p', { class: 'fine', id: 'arch-over-note' }, 'Arch over the slider is two lines: the equal-leg arch at this width (rise about one quarter of the width) and the slider at this width and height. No mull charge. Andersen has no eyebrow.'));
+  else if (integral) left.append(h('p', { class: 'fine', id: 'twin-note' }, 'This is one factory twin. Enter the overall width and height. The price is for that combined unit, not two single windows. Quantity is how many twins.'));
+  left.append(h('div', { class: 'room-size' },
+    h('label', { class: 'field room-label' }, h('span', { class: 'lbl' }, 'Room / location'), h('input', {
+      type: 'text', id: 'in-label', value: calc.label || '', placeholder: 'e.g. Kitchen',
+      autocomplete: 'off', autocorrect: 'off', autocapitalize: 'off', spellcheck: 'false',
+      ...roomLabelProps(() => calc.label || '', setRoom),
+    }), roomMsg),
+    h('div', { class: 'grid2' },
+      h('label', { class: 'field' }, h('span', { class: 'lbl' }, 'Width (in)'), h('input', { ...sizeAttrs, id: 'in-w', value: calc.w ?? '', oninput: onSize('w') })),
+      h('label', { class: 'field' }, h('span', { class: 'lbl' }, 'Height (in)'), h('input', { ...sizeAttrs, id: 'in-h', value: calc.h ?? '', oninput: onSize('h') })))));
+  left.append(h('p', { class: 'fine', id: 'size-limit' }, sizeLimitText(args())));
+  left.append(errEl);
+  left.append(h('p', { class: 'verify-iq', id: 'verify-iq', hidden: true }, 'Verify this size in iQ'));
+  if (!integral) {
+    left.append(h('label', { class: 'field' }, h('span', { class: 'lbl' }, 'Units in this line'), h('input', {
+      type: 'text', inputmode: 'numeric', pattern: '[0-9]*', id: 'in-units', value: calc.unitsPerLine || 1,
+      oninput: (e) => { calc.unitsPerLine = e.target.value.replace(/[^0-9]/g, ''); persist(); update(); },
+    })));
+    left.append(h('p', { class: 'fine' }, calc.brand === 'andersen' && (calc.type === 'vslider' || calc.type === 'casement')
+      ? 'A factory mull is this many separate units, each priced at this size. A factory twin is its own type and is priced once at the overall width.'
+      : 'A factory mull is this many units, each priced at this size. There is no separate mull charge.'));
+  }
+  const customFields = customPriceFields(calc, () => { persist(); update(); });
+  if (customFields) left.append(customFields);
+  left.append(pickRow('Color', colors.map((c) => [c, colorById(c)?.name || c]), calc.color, (id) => { calc.color = id; persist(); rerender(); }));
+  left.append(upgradeBoxes(calc, () => { persist(); update(); }, 'opt-'));
+  left.append(h('label', { class: 'field' }, h('span', { class: 'lbl' }, 'Qty'), h('input', {
+    type: 'text', inputmode: 'numeric', pattern: '[0-9]*', id: 'in-q', value: calc.qty || 1,
+    oninput: (e) => { calc.qty = e.target.value.replace(/[^0-9]/g, ''); persist(); update(); },
+  })));
+  left.append(h('h3', {}, 'Installation'));
+  left.append(builderInstall(calc, persist, rerender, () => update()));
+
+  const right = h('div', { class: 'col sticky' },
+    h('div', { class: 'card price price-dock' }, h('h3', {}, '2 · Price'), drawHost, priceEl, unitEl, notesEl, addBtn),
+    h('div', { class: 'card' }, h('h3', {}, '3 · Quote'), quoteEl));
   wrap.append(h('div', { class: 'two' }, left, right));
   root.replaceChildren(wrap);
+  addBtn.onclick = () => addToEstimate();
+  update();
   restoreView(view);
 
   function update() {
@@ -307,64 +468,68 @@ export function render(root) {
     roomMsg.hidden = locationOk;
     const p = priceWindow(args());
     const blocked = !!(p && p.blocked);
-    const errEl = document.getElementById('size-err');
-    if (errEl) {
-      errEl.textContent = blocked ? p.errors.join(' ') : '';
-      errEl.hidden = !blocked;
-    }
+    errEl.textContent = blocked ? p.errors.join(' ') : '';
     const verifyEl = document.getElementById('verify-iq');
     if (verifyEl) verifyEl.hidden = !(p && p.verifyIq && !blocked);
-    priceBox.replaceChildren();
-    const summary = `${brand.name} ${calc.series} · ${typeName(calc.type)} · ${colorById(calc.color).name}`;
-    priceBox.append(h('div', { class: 'eyebrow' }, summary));
-    const sizedDraw = parseFloat(calc.w) > 0 && parseFloat(calc.h) > 0;
-    if (p && p.combo && !blocked && sizedDraw) {
-      priceBox.append(h('div', { class: 'calc-drawing-row' }, ...p.parts.map((part) => drawingEl(part.line, 'calc-drawing', { boxW: 200, boxH: 170 }))));
-    } else if (sizedDraw) priceBox.append(drawingEl(args(), 'calc-drawing', { boxW: 240, boxH: 200 }));
-    const frameWarn = needsFrameWarning({ brand: calc.brand, series: calc.series, install: calc.install })
-      ? h('p', { class: 'warn frame-warn', id: 'frame-warn' }, FRAME_TYPE_WARNING) : null;
-    const flushNote = (calc.addons || []).includes('flush_fin_trim') ? h('p', { class: 'note flush-fin-note', id: 'flush-fin-note' }, FLUSH_FIN_NOTE) : null;
-    if (p && p.combo && !blocked) {
-      const qty = parseInt(calc.qty) || 1;
-      priceBox.append(...[
-        h('div', { class: 'big', id: 'price-window' }, fmt(p.parts[0].unit)),
-        h('div', { class: 'sub', id: 'price-arch-label' }, p.parts[0].label),
-        h('div', { class: 'big', id: 'price-window-2' }, fmt(p.parts[1].unit)),
-        h('div', { class: 'sub', id: 'price-base-label' }, p.parts[1].label),
-        h('p', { class: 'fine', id: 'combo-note' }, p.note),
-        flushNote,
-        h('button', { class: 'btn primary xl', id: 'btn-add', disabled: locationOk ? null : true, title: locationOk ? '' : 'Enter a location (e.g. Kitchen)', onclick: addToEstimate }, uiIcon('plus'), 'Add both lines'),
-      ].filter(Boolean));
-      return;
-    }
-    if (!p || blocked) {
-      const needsPrice = calc.type === 'custom_supplier' || isCustomLine(calc);
-      const sized = parseFloat(calc.w) > 0 && parseFloat(calc.h) > 0;
-      const msg = blocked
-        ? p.errors.join(' ')
-        : (needsPrice ? 'Enter the supplier’s customer price.' : sized ? 'No fitted rate for this combination. Choose Custom unit and enter the supplier price.' : 'Enter width and height to see the price.');
-      priceBox.append(...[
-        h('div', { class: 'big muted', id: 'price-window' }, '—'),
-        h('p', { class: blocked ? 'warn' : 'muted', id: 'price-block' }, msg),
-        frameWarn,
-        h('button', { class: 'btn primary xl', id: 'btn-add', disabled: true, title: blocked ? 'Size is outside the Andersen 100 limit' : '' }, uiIcon('plus'), 'Add to estimate'),
-      ].filter(Boolean));
-      return;
-    }
-    const qty = parseInt(calc.qty) || 1;
+    const sized = parseFloat(calc.w) > 0 && parseFloat(calc.h) > 0;
     const width = parseFloat(calc.w), height = parseFloat(calc.h);
-    const warn = (width < 12 || height < 12 || width > 144 || height > 144);
+    const rangeWarn = sized && !blocked && calc.brand !== 'andersen' && calc.series !== '8900' && (width < 12 || height < 12 || width > 144 || height > 144);
     const doorWidth = calc.series === '8900' && width > 0 && (width < 59 || width > 192);
-    const door = calc.type === 'patio_door_2p';
-    priceBox.append(...[
-      h('div', { class: 'big', id: 'price-window' }, fmt(p.unit * qty)),
-      h('div', { class: 'sub' }, qty > 1 ? `${qty} × ${fmt(p.unit)}` : (door ? 'this door' : 'this window')),
-      flushNote,
-      frameWarn,
-      warn && calc.brand !== 'andersen' && calc.series !== '8900' && h('p', { class: 'warn' }, 'Check the size — it is outside the usual range (12"–144").'),
-      doorWidth && h('p', { class: 'warn' }, '8900 doors are quoted for widths of about 59"–192".'),
-      h('button', { class: 'btn primary xl', id: 'btn-add', disabled: locationOk ? null : true, title: locationOk ? '' : 'Enter a location (e.g. Kitchen)', onclick: addToEstimate }, uiIcon('plus'), 'Add')].filter(Boolean));
+    const notes = [];
+    if (p && p.combo && !blocked) notes.push(h('p', { class: 'fine', id: 'combo-note' }, p.note));
+    if ((calc.addons || []).includes('flush_fin_trim')) notes.push(h('p', { class: 'note flush-fin-note', id: 'flush-fin-note' }, FLUSH_FIN_NOTE));
+    if (rangeWarn) notes.push(h('p', { class: 'warn' }, 'Check the size — it is outside the usual range (12"–144").'));
+    if (doorWidth) notes.push(h('p', { class: 'warn' }, '8900 doors are quoted for widths of about 59"–192".'));
+    notesEl.replaceChildren(...notes);
+    priceEl.classList.remove('pending');
+    const qty = parseInt(calc.qty, 10) || 1;
+    if (p && p.combo && !blocked && sized) {
+      const sum = p.parts.reduce((s, part) => s + part.unit, 0);
+      priceEl.textContent = fmt(sum * qty);
+      unitEl.textContent = p.parts.map((part) => `${part.label} ${fmt(part.unit)}`).join(' · ');
+      drawHost.replaceChildren(h('div', { class: 'calc-drawing-row' }, ...p.parts.map((part) => drawingEl(part.line, 'calc-drawing', { boxW: 200, boxH: 170 }))));
+      addBtn.disabled = !locationOk;
+      addBtn.title = locationOk ? '' : 'Enter a location (e.g. Kitchen)';
+      addBtn.replaceChildren(uiIcon('plus'), document.createTextNode('Add both lines'));
+    } else if (!p || blocked || !sized || p.unit == null) {
+      const needsPrice = calc.type === 'custom_supplier' || isCustomLine(calc);
+      priceEl.textContent = '—';
+      unitEl.textContent = blocked ? 'Outside the limit' : (needsPrice && sized ? 'Enter the supplier price' : 'Enter width and height');
+      drawHost.replaceChildren(...(sized ? [drawingEl(args(), 'calc-drawing', { boxW: 240, boxH: 200 })] : []));
+      addBtn.disabled = true;
+      addBtn.title = blocked ? 'Size is outside the Andersen 100 limit' : '';
+      addBtn.replaceChildren(uiIcon('plus'), document.createTextNode('Add'));
+    } else {
+      priceEl.textContent = fmt(p.unit * qty);
+      unitEl.textContent = qty > 1 ? `${qty} × ${fmt(p.unit)}` : (door ? 'this door' : 'this window');
+      drawHost.replaceChildren(drawingEl(args(), 'calc-drawing', { boxW: 240, boxH: 200 }));
+      addBtn.disabled = !locationOk;
+      addBtn.title = locationOk ? '' : 'Enter a location (e.g. Kitchen)';
+      addBtn.replaceChildren(uiIcon('plus'), document.createTextNode('Add'));
+    }
+    drawQuote();
   }
+
+  function drawQuote() {
+    fillQuote(quoteEl, {
+      describe(l) {
+        const c = compactWindowLine(l);
+        return {
+          text: c.title,
+          detail: c.detail,
+          flag: l.provisional ? h('div', { class: 'provisional-flag' }, 'Provisional price') : null,
+          pending: !!(l.pricePending || l.unavailable || l.unpriced || l.quoteRequired),
+        };
+      },
+      onRemove(i) {
+        const e = estimates.current();
+        e.lines.splice(i, 1);
+        estimates.persist();
+        update();
+      },
+    });
+  }
+
   function addToEstimate() {
     const location = String(calc.label || '').trim();
     const a = args(); const p = priceWindow(a);
@@ -399,15 +564,12 @@ export function render(root) {
         installUnit: installUnit(calc.install),
       });
     }
-    estimates.persist(); persist();
+    estimates.persist();
+    calc.w = '';
+    calc.h = '';
+    persist();
     toast(`${location} added · ${fmt(p.combo ? p.parts.reduce((s, part) => s + part.unit, 0) : p.unit * a.qty)}`);
-    rerender(); focusRoom();
+    rerender();
+    focusRoom();
   }
-  function miniEstimate() {
-    const e = estimates.current(); const t = totals(e);
-    return h('div', { class: 'card mini' }, h('div', { class: 'row between' }, h('b', {}, 'Current estimate'), h('span', { class: 'muted' }, e.number)),
-      e.lines.length ? h('div', {}, ...quoteTotalRows(t).flatMap((row) => [h('div', { class: 'line' + (row.strong ? ' strong' : '') + (row.discount ? ' discount' : '') }, h('span', {}, row.label), h('b', {}, rowAmountText(row))), row.note ? h('p', { class: 'fine', id: 'install-tbd-note' }, row.note) : null].filter(Boolean)), h('div', { class: 'line strong' }, h('span', {}, 'Total'), h('b', {}, fmt(t.total))), h('a', { class: 'btn', href: '#/estimate', id: 'btn-open-est' }, 'Open estimate →')) : h('p', { class: 'muted' }, 'No windows added yet.'));
-  }
-  const rerender = () => render(root);
-  update();
 }

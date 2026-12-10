@@ -1,8 +1,9 @@
-import { h, fmt, data, settings, estimates, toast, uid, totals, priceWindow, installUnit, quoteTotalRows, captureView, restoreView, linePriceText, rowAmountText, compactWindowLine } from '../core.js';
+import { h, fmt, data, settings, estimates, toast, uid, priceWindow, installUnit, captureView, restoreView, compactWindowLine } from '../core.js';
 import { prlQuote, prlLimits, prlQuoteMessage, PRL_QUOTE_LABEL } from '../prl.js';
 import { drawingEl } from '../drawings.js';
 import { icon } from '../icons.js';
 import { roomLabelProps } from './milgard-ui.js';
+import { brandTabs, fillQuote } from './quote-shell.js';
 
 const decimal = (raw) => {
   const cleaned = String(raw ?? '').replace(/[^0-9.]/g, '');
@@ -142,22 +143,13 @@ export function prlLineEditor(line, onChange, idp = 'prl-') {
     h('p', { class: 'fine', id: idp + 'limits' }, prlLimits(data.prl, line)?.text || ''));
 }
 
-function quoteText(l) {
-  return compactWindowLine(l).title;
-}
-
 export function renderPrl(root, { calc, persist, rerender }) {
   const view = captureView();
   calc.prl = prlChoices(calc);
   if (!calc.install) calc.install = { type: 'prl', surcharges: [] };
   const wrap = h('div', { class: 'page calc calc-milgard' });
   wrap.append(h('h1', {}, 'Price Calculator'));
-  wrap.append(h('div', { class: 'tabs seg' }, ...data.rates.brands.map((b) => h('button', {
-    type: 'button', class: 'seg-btn' + (b.id === 'prl' ? ' on' : ''),
-    onclick: () => { calc.brand = b.id; persist(); rerender(); },
-  }, b.name, b.status !== 'active' && h('small', {}, ' soon'))), h('button', {
-    type: 'button', class: 'seg-btn', id: 'tab-prehung', onclick: () => { location.hash = '#/doors'; },
-  }, 'Prehung Doors')));
+  wrap.append(brandTabs({ active: 'prl', onBrand: (id) => { calc.brand = id; persist(); rerender(); } }));
 
   const priceEl = h('div', { class: 'big', id: 'price-window' }, '—');
   const unitEl = h('div', { class: 'sub', id: 'price-unit' }, 'this door');
@@ -252,28 +244,22 @@ export function renderPrl(root, { calc, persist, rerender }) {
   }
 
   function drawQuote() {
-    const e = estimates.current();
-    const t = totals(e);
-    quoteEl.replaceChildren();
-    if (!e.lines.length) {
-      quoteEl.append(h('p', { class: 'muted' }, 'No lines yet'));
-      return;
-    }
-    e.lines.forEach((l, i) => {
-      quoteEl.append(h('div', { class: 'line qdraw' },
-        drawingEl(l, 'qdraw-art', { boxW: 108, boxH: 92 }),
-        h('span', { class: 'qdraw-txt' }, quoteText(l)),
-        h('span', { class: 'row nowrap' }, h('b', { class: l.quoteRequired || l.unpriced ? 'pending-price' : '' }, linePriceText(l)),
-          h('button', { type: 'button', class: 'x', 'aria-label': 'Remove line', onclick: () => { e.lines.splice(i, 1); estimates.persist(); update(); } }, icon('x')))));
+    fillQuote(quoteEl, {
+      describe(l) {
+        const c = compactWindowLine(l);
+        return {
+          text: c.title,
+          detail: c.detail,
+          pending: !!(l.quoteRequired || l.unpriced || l.pricePending || l.unavailable),
+        };
+      },
+      onRemove(i) {
+        const e = estimates.current();
+        e.lines.splice(i, 1);
+        estimates.persist();
+        update();
+      },
     });
-    for (const row of quoteTotalRows(t)) {
-      quoteEl.append(h('div', {
-        class: 'line' + (row.strong ? ' strong' : '') + (row.discount ? ' discount' : ''),
-        id: row.id === 'install' ? 'quote-install' : row.id === 'tax' ? 'quote-tax' : row.id === 'shipping' ? 'quote-shipping' : null,
-      }, h('span', {}, row.label), h('b', { id: row.id === 'install' ? 'quote-install-amt' : null }, rowAmountText(row))));
-    }
-    quoteEl.append(h('div', { class: 'line strong' }, h('span', {}, 'Total'), h('b', { id: 'quote-total' }, fmt(t.total))));
-    quoteEl.append(h('a', { class: 'btn', href: '#/estimate', id: 'btn-open-est' }, 'Open estimate'));
   }
 
   function addLine() {
