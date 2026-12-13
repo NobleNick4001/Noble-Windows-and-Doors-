@@ -9,10 +9,8 @@ const WINDOW_SERIES = [['V250', 'V250'], ['V300', 'V300'], ['V400', 'V400'], ['A
 const DOOR_SERIES = [['V300', 'V300'], ['V400', 'V400'], ['A250', 'A250 aluminum'], [AX650_SERIES, 'AX650']];
 // Equal-leg arch top (archtop) is not offered. Its placeholder rate is $0.
 // Styles and colors with no real price are listed in js/held-configs.js.
-const STYLES = {
-  window: [['hslider', 'XO'], ['xox', 'XOX'], ['vslider', 'Single hung'], ['dshung', 'Double Single Hung'], ['picture', 'Picture'], ['casement', 'Casement'], ['dcasement', 'Double casement'], ['awning', 'Awning'], ['arch_xo', 'Arch / eyebrow XO'], ['arch_xox', 'Arch / eyebrow XOX'], ['arch_sh', 'Arch single hung'], ['arch_hr', 'Half-round single hung']],
-  door: [['2panel', '2-panel XO'], ['3panel', '3-panel'], ['4panel', '4-panel OXXO']],
-};
+const WINDOW_STYLE_IDS = ['hslider', 'xox', 'vslider', 'dshung', 'picture', 'casement', 'dcasement', 'awning', 'arch_xo', 'arch_xox', 'arch_sh', 'arch_hr'];
+const DOOR_STYLES = [['2panel', '2-panel XO'], ['3panel', '3-panel'], ['4panel', '4-panel OXXO']];
 const COLORS = [['ww', 'White'], ['adobe', 'Adobe'], ['bronze', 'Bronze'], ['bw', 'Black ext'], ['bb', 'Black/Black']];
 const GRIDS = [['none', 'None'], ['flat', 'Flat'], ['sculptured', 'Sculptured'], ['perimeter', 'Perimeter']];
 const OBSCURE = [['none', 'Clear'], ['p516', 'P516'], ['satin', 'Satin Etch']];
@@ -20,12 +18,15 @@ const FRAMES = [['zbar', 'Z-bar'], ['nailfin', 'Nail fin'], ['block', 'Block']];
 const FRAME_LABOR = { zbar: 'standard', nailfin: 'stucco-fin', block: 'block' };
 const A250_NOTE = 'A250 aluminum: Clear Anodized and Bronze Anodized are the same price. Priced per inch of width + height from Milgard A250 quotes. No grids or PureView.';
 // Window styles and colors for a series (A250 windows have their own short lists).
-const windowStyles = (series) => series === 'A250' ? STYLES.window.filter(([id]) => A250_WINDOW_STYLES.includes(id)) : STYLES.window;
+const windowStyles = (series) => {
+  const ids = series === 'A250' ? WINDOW_STYLE_IDS.filter((id) => A250_WINDOW_STYLES.includes(id)) : WINDOW_STYLE_IDS;
+  return ids.map((id) => [id, typeName(id, 'code'), typeName(id, 'hint')]);
+};
 const windowColors = (series) => series === 'A250' ? A250_WINDOW_COLORS : COLORS;
 const ax650On = (calc) => calc.product === 'door' && calc.series === AX650_SERIES;
 const ax650Styles = () => (data.ax650?.models || []).map((m) => [m.id, m.name]);
 const ax650Colors = () => (data.ax650?.colors || []).map((c) => [c.id, c.name]);
-const stylesFor = (calc) => calc.product === 'door' ? (ax650On(calc) ? ax650Styles() : STYLES.door) : windowStyles(calc.series);
+const stylesFor = (calc) => calc.product === 'door' ? (ax650On(calc) ? ax650Styles() : DOOR_STYLES) : windowStyles(calc.series);
 // Clear upgrades an A250 window style has no price for.
 function trimA250(obj) {
   if (obj.series !== 'A250' || DOOR_CONFIG[obj.type]) return;
@@ -151,15 +152,21 @@ function addonIds(calc) {
 function seg(label, items, current, onPick) {
   return h('div', {},
     h('div', { class: 'lbl' }, label),
-    h('div', { class: 'chips' }, items.map(([id, name]) => h('button', {
-      type: 'button', class: 'chip pick' + (id === current ? ' on' : ''), id: 'pick-' + label.toLowerCase().replace(/\s+/g, '-') + '-' + id,
-      onclick: () => onPick(id),
-    }, name))));
+    h('div', { class: 'chips' }, items.map(([id, name, hint]) => {
+      const full = typeName(id);
+      const tip = name !== full && full !== id ? full : '';
+      return h('button', {
+        type: 'button', class: 'chip pick' + (id === current ? ' on' : ''), id: 'pick-' + label.toLowerCase().replace(/\s+/g, '-') + '-' + id,
+        title: tip || null,
+        'aria-label': hint ? `${name}, ${hint}` : (tip ? `${name}, ${tip}` : null),
+        onclick: () => onPick(id),
+      }, name, hint ? h('small', { class: 'style-hint' }, hint) : null);
+    })));
 }
 
 function quoteText(l) {
   const qty = Number(l.qty) || 1;
-  if (l.brand !== 'milgard') return `${qty}× ${l.series || ''} ${typeName(l.type)} ${l.w}×${l.h}`;
+  if (l.brand !== 'milgard') return `${qty}× ${l.series || ''} ${typeName(l.type, 'code')} ${l.w}×${l.h}`;
   if (isAx650Line(l)) {
     const d = ax650Description(data.ax650, l);
     return `${qty}× AX650 ${d.style} ${d.size} · ${d.color} · ${d.glass}`;
@@ -167,7 +174,7 @@ function quoteText(l) {
   const door = isMilgardDoorLine(l);
   const style = door
     ? ({ '2panel': '2-panel', '3panel': '3-panel', '4panel': '4-panel OXXO' }[l.type] + ' patio door')
-    : (data.milgardOnelink?.names?.[l.type] || typeName(l.type));
+    : typeName(l.type, 'code');
   const extra = [];
   if (door) {
     const name = doorColorLabel(l.series, l.color);

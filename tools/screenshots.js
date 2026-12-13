@@ -56,7 +56,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     await go('#/calculator');
     await page.evaluate(() => [...document.querySelectorAll('.seg-btn')].find((b) => b.textContent.startsWith('Andersen')).click());
     await sleep(200);
-    await page.evaluate(() => { [...document.querySelectorAll('.tile')].find((c) => c.textContent.trim() === 'Horizontal Slider').click(); });
+    await page.evaluate(() => { [...document.querySelectorAll('.tile')].find((c) => c.textContent.trim() === 'XO').click(); });
     await sleep(150);
     await page.evaluate(() => { [...document.querySelectorAll('.swatch')].find((c) => c.textContent.trim() === 'White / White').click(); });
     await sleep(150);

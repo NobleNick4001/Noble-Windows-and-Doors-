@@ -1,4 +1,4 @@
-import { h, toast, estimates, uid } from '../core.js';
+import { h, toast, estimates, uid, typeName } from '../core.js';
 
 const MAXPX = 1400;
 const SAVE_MAX = 1400;
@@ -371,7 +371,7 @@ export function render(root) {
     }
     snap();
     const row = assetRow();
-    const chip = (id, on, label, fn) => h('button', { type: 'button', class: 'chip' + (on ? ' on' : ''), id, onclick: fn }, label);
+    const chip = (id, on, label, fn, tip) => h('button', { type: 'button', class: 'chip' + (on ? ' on' : ''), id, title: tip || null, 'aria-label': tip && tip !== label ? `${label}, ${tip}` : null, onclick: fn }, label);
     const types = typesFor(S.series);
     const frames = framesFor(S.series, S.type);
     const colors = colorsFor(S.series, S.type, S.frame || '');
@@ -385,7 +385,7 @@ export function render(root) {
       h('b', {}, 'Series'),
       h('div', { class: 'chips', id: 'ov-series' }, m.series.map((s) => chip('pick-series-' + s.id, S.series === s.id, s.name, () => { S.series = s.id; snap(); draw(); syncControls(); }))),
       h('b', {}, 'Type'),
-      h('div', { class: 'chips', id: 'ov-types' }, types.map((t) => chip('pick-type-' + t.id, S.type === t.id, t.name, () => { S.type = t.id; snap(); draw(); syncControls(); }))),
+      h('div', { class: 'chips', id: 'ov-types' }, types.map((t) => chip('pick-type-' + t.id, S.type === t.id, typeName(t.id, 'code'), () => { S.type = t.id; snap(); draw(); syncControls(); }, typeName(t.id)))),
       showFrames ? h('b', {}, 'Frame') : null,
       showFrames ? h('div', { class: 'chips', id: 'ov-frames' }, frames.map(frameChip)) : null,
       h('b', {}, 'Color'),
