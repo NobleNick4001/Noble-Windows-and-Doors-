@@ -76,10 +76,18 @@ const ea = prlQuote(data.prl, line({ glass: 'ea' }));
 near(ea.raw, eaRaw, 'Energy Advantage on multi-slide');
 check(!ea.quoteRequired && ea.cost === Math.round(eaRaw), 'Energy Advantage is priced on multi-slide');
 
-const narrow = prlQuote(data.prl, line({ w: 100 }));
-check(!narrow.quoteRequired && narrow.errors.some((e) => /Outside the quoted range/.test(e)) && narrow.cost == null, 'narrow opening is not quoted');
-check(priceWindow(line({ w: 100 })).unit == null, 'narrow opening has no price');
-check(installUnit(line({ w: 100 }).install, line({ w: 100 })) === 0, 'an unquoted opening adds no installation');
+const tooNarrow = prlQuote(data.prl, line({ w: 71, h: 80 }));
+check(!tooNarrow.quoteRequired && tooNarrow.errors.some((e) => /72 to 287.5 in for 3 panels/.test(e)) && tooNarrow.cost == null, 'under 24 in per panel is not quoted');
+check(priceWindow(line({ w: 71, h: 80 })).unit == null, 'under 24 in per panel has no price');
+check(installUnit(line({ w: 71, h: 80 }).install, line({ w: 71, h: 80 })) === 0, 'an unquoted opening adds no installation');
+const small = prlQuote(data.prl, line({ w: 72, h: 80 }));
+check(small.cost === 4350 && small.cost > 0, '3-panel 72x80 minimum dealer ' + small.cost);
+const wider = prlQuote(data.prl, line({ w: 96, h: 80 }));
+check(wider.cost > small.cost, 'a wider door costs more');
+check(prlQuote(data.prl, line({ panels: 4, w: 96, h: 80 })).cost > 0, '4-panel 96 in minimum is quoted');
+check(prlQuote(data.prl, line({ panels: 4, w: 95, h: 80 })).cost == null, '4-panel under 96 in is not quoted');
+check(prlQuote(data.prl, line({ panels: 5, w: 120, h: 80 })).cost > 0, '5-panel 120 in minimum is quoted');
+check(prlQuote(data.prl, line({ panels: 5, w: 119, h: 80 })).cost == null, '5-panel under 120 in is not quoted');
 
 const two = prlQuote(data.prl, line({ panels: 2 }));
 check(!two.quoteRequired && two.cost == null && two.errors.length > 0, '2 panels are outside the range');
@@ -101,7 +109,7 @@ for (const extra of [
   check(priceWindow(line(extra)).unit == null, 'no customer price ' + JSON.stringify(extra));
 }
 
-check(prlQuote(data.prl, line({ w: 143, h: 80 })).cost != null, 'multi-slide minimum is quoted');
+check(prlQuote(data.prl, line({ w: 143, h: 80 })).cost != null, '3-panel 143 in is still quoted');
 check(prlQuote(data.prl, line({ w: 287.5, h: 120 })).cost != null, 'multi-slide maximum is quoted');
 check(prlQuote(data.prl, line({ w: 287.6, h: 96 })).cost == null, 'multi-slide over 287.5 is not quoted');
 check(prlQuote(data.prl, line({ series: 'bifold', type: 'bifold', rolling: 'top', w: 95.5, h: 80 })).cost != null, 'bifold minimum is quoted');
@@ -152,12 +160,22 @@ check(newRiver.cost === 9192, 'Q312621 New River dealer ' + newRiver.cost);
 check((newRiver.cost - 7991.65) / 7991.65 > 0.10, 'Q312621 stays above Jason because three panels are fixed');
 
 check(data.prl.products.multislide.narrowInterlock === 360, 'interlock rate is the Chen difference');
+check(data.prl.products.multislide.narrowStilePerFoot === 3.3, 'stile rate is $3.30 per foot');
 check(7065 - 6705 === 360, 'Q314601 minus Q314602 is $360');
-const chen = prlQuote(data.prl, line({ w: 132, h: 120 }));
-check(chen.cost == null && chen.errors.some((e) => /width/i.test(e)), 'Chen 132 in. width is outside the quoted range');
-const chenStile = prlQuote(data.prl, line({ w: 168, h: 96, narrowStile: true }));
-check(chenStile.quoteRequired && chenStile.cost == null && /narrow stile/.test(prlQuoteMessage(chenStile)), 'narrow stile is not priced');
-check(HELD_PRL.includes('narrow-stile') && !HELD_PRL.includes('narrow-interlock'), 'narrow stile stays held and the interlock does not');
+const chenPlain = prlQuote(data.prl, line({ w: 132, h: 120 }));
+const chenStile = prlQuote(data.prl, line({ w: 132, h: 120, narrowStile: true }));
+const chenBoth = prlQuote(data.prl, line({ w: 132, h: 120, narrowStile: true, narrowInterlock: true }));
+check(chenPlain.cost === 6507, 'Chen standard assembly dealer ' + chenPlain.cost);
+check(chenStile.cost === 6705, 'Q314602 narrow stile dealer ' + chenStile.cost);
+check(chenBoth.cost === 7065, 'Q314601 stile plus interlock dealer ' + chenBoth.cost);
+near(chenStile.raw - chenPlain.raw, 198, 'Chen stile upcharge is $198');
+near(chenBoth.raw - chenStile.raw, 360, 'Chen interlock stays $360 on top of the stile');
+const stileShort = prlQuote(data.prl, line({ w: 143, h: 95.5, narrowStile: true }));
+const stileShortBase = prlQuote(data.prl, line({ w: 143, h: 95.5 }));
+near(stileShort.raw - stileShortBase.raw, 3.3 * 2 * 3 * 95.5 / 12, 'stile upcharge follows height');
+check(stileShort.raw - stileShortBase.raw < 198, 'a shorter door has a smaller stile upcharge than Chen');
+check(!HELD_PRL.includes('narrow-stile') && !HELD_PRL.includes('narrow-interlock'), 'narrow stile and interlock are offered');
+check(quoteLine(line({ ...a, unit: 1, narrowStile: true })).details.includes('1 in. narrow stile'), 'quote names the narrow stile');
 
 const schokTwo = prlQuote(data.prl, line({ panels: 2, w: 118, h: 96 }));
 check(schokTwo.cost == null, 'Q313754 2-panel 118 in. opening is not quoted');

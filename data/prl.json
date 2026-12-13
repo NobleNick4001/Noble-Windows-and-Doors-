@@ -1,5 +1,5 @@
 {
-  "_readme": "PRL Max multi-slide and PRL bifold. Every dollar here is PRL's dealer amount to Noble, delivered to Arizona, bronze anodized, freight 0. The app prices the customer from data/rates.json grossMargin the same way Andersen and Milgard do (dealer / (1 - grossMargin)). Do not store the customer price in this file. Installation is the Milgard AX650 schedule in data/milgard-ax650.json and is not part of the product price. Energy Advantage is a multi-slide glass option only. A 1 in. narrow interlock is a flat dealer add on a multi-slide, from the Chen pair Q314601 minus Q314602. A 1 in. narrow stile (MXSET1) is not priced: those two quotes are the only ones, both are 132 in. wide, and there is no standard-stile quote at the same size. A bifold with Energy Advantage, any finish other than bronze anodized, a pocket, a 90-degree corner, 6 or more panels, a bifold screen, or a thermal bifold is not priced.",
+  "_readme": "PRL Max multi-slide and PRL bifold. Every dollar here is PRL's dealer amount to Noble, delivered to Arizona, bronze anodized, freight 0. The app prices the customer from data/rates.json grossMargin the same way Andersen and Milgard do (dealer / (1 - grossMargin)). Do not store the customer price in this file. Installation is the Milgard AX650 schedule in data/milgard-ax650.json and is not part of the product price. Energy Advantage is a multi-slide glass option only. A 1 in. narrow interlock is a flat dealer add on a multi-slide, from the Chen pair Q314601 minus Q314602. A 1 in. narrow stile (MXSET1) is $3.30 dealer per linear foot of vertical stile: 2 stiles on each panel, times the panel height. That is $198 on the Chen 132 x 120, 3-panel door (Q314602 $6,705 versus the standard formula's $6,507). Multi-slide width minimum is 24 in per panel. The Max slider brochure lists a 72 in maximum panel width and a 120 in maximum panel height, and no minimum panel width. A bifold with Energy Advantage, any finish other than bronze anodized, a pocket, a 90-degree corner, 6 or more panels, a bifold screen, or a thermal bifold is not priced.",
   "source": "Jason Alvarado dealer quotes Q300345 through Q314602, Jun 3 to Dec 9 2026. Refit Dec 13 2026 kept the same panel and square-foot rates.",
   "pricesAre": "dealer",
   "applyMargin": true,
@@ -15,14 +15,16 @@
       "series": "max",
       "system": "PRL Max, bottom-rolling",
       "panels": { "min": 3, "max": 5 },
-      "width": { "min": 143, "max": 287.5 },
+      "width": { "minPerPanel": 24, "max": 287.5 },
       "height": { "min": 80, "max": 120 },
       "perPanel": 1451.53,
       "perSqFt": 30.81,
       "constant": -1236.96,
       "thermalFactor": 1.21,
       "nailOnScreen": 455,
-      "narrowInterlock": 360
+      "narrowInterlock": 360,
+      "narrowStilePerFoot": 3.3,
+      "stilesPerPanel": 2
     },
     "bifold": {
       "id": "bifold",
