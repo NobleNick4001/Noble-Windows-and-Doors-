@@ -41,7 +41,10 @@ function sizeOf(line) {
 }
 
 // Dealer amount from the sheet's Calculator formulas.
-// Multi-slide: (per panel × panels + per sq ft × sq ft + constant) × thermal × glass, then the nail-on screen.
+// Multi-slide: (per panel × panels + per sq ft × sq ft + constant) × thermal × glass,
+// then the nail-on screen, the 1 in. narrow interlock, and the 1 in. narrow stile.
+// Those adders sit outside the multipliers. The $360 interlock is Q314601 minus
+// Q314602. The stile is $3.30 per linear foot of vertical stile (2 per panel).
 // Bifold: (per panel × panels + per sq ft × sq ft) × bottom-rolling when that option is on.
 // The published lookup rounds that result to the nearest dollar. raw is the unrounded formula.
 export function prlDealerAmount(book, line) {
@@ -55,11 +58,31 @@ export function prlDealerAmount(book, line) {
     if (line?.thermal) raw *= Number(spec.thermalFactor) || 1;
     if (line?.glass === 'ea') raw *= Number(book?.glass?.ea?.factor) || 1;
     if (line?.nailOn) raw += Number(spec.nailOnScreen) || 0;
+    if (line?.narrowInterlock) raw += Number(spec.narrowInterlock) || 0;
+    if (line?.narrowStile) raw += narrowStileAdd(spec, panels, h);
   } else if (line?.rolling === 'bottom') {
     raw *= Number(spec.bottomRollingFactor) || 1;
   }
   if (!Number.isFinite(raw)) return null;
   return { raw, cost: Math.round(raw), sqft };
+}
+
+// Each panel is its own frame: a left stile and a right stile, both the full height.
+// The narrow interlock is a separate meeting profile and is not included here.
+function narrowStileAdd(spec, panels, h) {
+  const rate = Number(spec?.narrowStilePerFoot) || 0;
+  const each = Number(spec?.stilesPerPanel) || 0;
+  if (!(rate > 0) || !(each > 0) || !(panels > 0) || !(h > 0)) return 0;
+  return rate * each * panels * h / 12;
+}
+
+// Opening width floor is minPerPanel × panel count. Bifold keeps a single minimum.
+function widthLimits(spec, panels) {
+  const max = Number(spec?.width?.max);
+  const per = Number(spec?.width?.minPerPanel);
+  const count = Number.isInteger(panels) && panels > 0 ? panels : Number(spec?.panels?.min) || 0;
+  const min = per > 0 && count > 0 ? per * count : Number(spec?.width?.min);
+  return { min, max };
 }
 
 function quoteReasons(book, line, spec) {
@@ -85,8 +108,11 @@ function rangeErrors(spec, panels, w, h, skipPanels) {
   if (!skipPanels && (panels < spec.panels.min || panels > spec.panels.max)) {
     errors.push(`${name} is quoted for ${spec.panels.min} to ${spec.panels.max} panels.`);
   }
-  if (!inRange(w, spec.width.min, spec.width.max)) {
-    errors.push(`${name} width must be ${spec.width.min} to ${spec.width.max} in.`);
+  const width = widthLimits(spec, panels);
+  if (!inRange(w, width.min, width.max)) {
+    const per = Number(spec.width?.minPerPanel);
+    const counted = per > 0 ? ` for ${panels} panels` : '';
+    errors.push(`${name} width must be ${width.min} to ${width.max} in${counted}.`);
   }
   if (!inRange(h, spec.height.min, spec.height.max)) {
     errors.push(`${name} height must be ${spec.height.min} to ${spec.height.max} in.`);
@@ -98,14 +124,20 @@ function rangeErrors(spec, panels, w, h, skipPanels) {
 export function prlLimits(book, line) {
   const spec = prlProduct(book, line);
   if (!spec) return null;
+  const panels = panelsOf(line) || spec.panels.min;
+  const width = widthLimits(spec, panels);
+  const per = Number(spec.width?.minPerPanel);
+  const widthWords = per > 0
+    ? `${per} in per panel (${width.min} in at ${panels} panels) to ${width.max} in`
+    : `${width.min} to ${width.max} in`;
   return {
-    wmin: spec.width.min,
-    wmax: spec.width.max,
+    wmin: width.min,
+    wmax: width.max,
     hmin: spec.height.min,
     hmax: spec.height.max,
-    hintW: `${spec.width.min}–${spec.width.max} in`,
+    hintW: `${width.min}–${width.max} in`,
     hintH: `${spec.height.min}–${spec.height.max} in`,
-    text: `${spec.name}: ${spec.panels.min} to ${spec.panels.max} panels, ${spec.width.min} to ${spec.width.max} in wide, ${spec.height.min} to ${spec.height.max} in tall.`,
+    text: `${spec.name}: ${spec.panels.min} to ${spec.panels.max} panels, ${widthWords} wide, ${spec.height.min} to ${spec.height.max} in tall.`,
   };
 }
 
@@ -121,6 +153,8 @@ export function prlDescription(book, line) {
   const details = ['Bronze anodized', hang, glassName];
   if (line?.thermal) details.push('Max Thermal');
   if (line?.nailOn) details.push('Nail-on screen');
+  if (line?.narrowInterlock) details.push('1 in. narrow interlock');
+  if (line?.narrowStile) details.push('1 in. narrow stile');
   const even = spec?.id === 'bifold' && panels % 2 === 0 && panels >= spec.panels.min && panels <= spec.panels.max;
   return {
     title: `PRL ${spec?.id === 'bifold' ? 'bifold' : 'Max multi-slide'}${panels ? `, ${panels}-panel` : ''}`,

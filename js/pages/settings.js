@@ -39,7 +39,7 @@ export function render(root) {
       h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: s.roundToDollar ? 'checked' : null, onchange: (e) => { s.roundToDollar = e.target.checked; commit(); } }), h('span', {}, 'Round prices to whole dollars')),
       f('Estimate valid for (days)', () => s.validDays, (v) => (s.validDays = parseInt(v) || 30), 'number'),
       h('p', { class: 'fine' }, 'Installation is one price. Shipping is $150. Sales tax is 9.1% of the materials.'),
-      h('p', { class: 'fine', id: 'prl-rate-note' }, 'PRL multi-slide and bifold prices are in data/prl.json. Bronze anodized, 3 to 5 panels, inside the sheet’s width and height. Anything else says Get a PRL quote or is left blank.')));
+      h('p', { class: 'fine', id: 'prl-rate-note' }, 'PRL multi-slide and bifold prices are in data/prl.json. Bronze anodized, 3 to 5 panels. Multi-slide width minimum is 24 in per panel. A narrow interlock is $360. A 1 in. narrow stile is priced by stile height. Anything else says Get a PRL quote or is left blank.')));
   }
   // rate table viewer (admin). Fitted cells are selling prices from the quote model.
   const trimNum = (n) => String(Math.round(Number(n) * 10000) / 10000);

@@ -13,7 +13,9 @@
 // - IWC Clear Anodized, Mojave Beige, and White on 8200 and 8900.
 // - PRL choices that say "Get a PRL quote" (6+ panels, other finishes,
 //   pocket, 90-degree corner, bifold screen, thermal bifold, Energy
-//   Advantage on a bifold). Bronze anodized multi-slide and bifold, 3 to 5
+//   Advantage on a bifold). The narrow interlock ($360 dealer) and the
+//   1 in. narrow stile ($3.30 per linear foot of vertical stile) are priced
+//   and are not in this list. Bronze anodized multi-slide and bifold, 3 to 5
 //   panels, stay on the quote.
 // - $0 extras: Permit, Haul-away / disposal, Interior / exterior trim,
 //   Grids (Colonial), and Grids (Prairie).
