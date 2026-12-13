@@ -14,18 +14,21 @@ function cleanPrlChoices(p) {
   const bifold = p.product === 'bifold';
   const panels = Number(p.panels);
   // 6+ panels, other finishes, pocket, corners, bifold screens, thermal
-  // bifolds, and Energy Advantage on a bifold have no price. See held-configs.js.
+  // bifolds, Energy Advantage on a bifold, and the 1 in. narrow stile have
+  // no price. See held-configs.js. The narrow interlock is priced.
   return {
     product: bifold ? 'bifold' : 'multislide',
     panels: panels === 4 || panels === 5 ? panels : 3,
     thermal: !bifold && !!p.thermal,
     nailOn: !bifold && !!p.nailOn,
+    narrowInterlock: !bifold && !!p.narrowInterlock,
     glass: !bifold && p.glass === 'ea' ? 'ea' : 'sb70',
     rolling: bifold && p.rolling === 'bottom' ? 'bottom' : 'top',
     finish: 'bronze',
     layout: 'standard',
     screen: false,
     bifoldThermal: false,
+    narrowStile: false,
   };
 }
 
@@ -51,6 +54,8 @@ export function prlLineFrom(calc) {
     addons: [],
     thermal: !bifold && s.thermal,
     nailOn: !bifold && s.nailOn,
+    narrowInterlock: !bifold && s.narrowInterlock,
+    narrowStile: false,
     glass: s.glass,
     rolling: bifold ? s.rolling : 'bottom',
     finish: s.finish,
@@ -68,6 +73,7 @@ function choicesFromLine(line) {
     panels: line?.panels,
     thermal: line?.thermal,
     nailOn: line?.nailOn,
+    narrowInterlock: line?.narrowInterlock,
     glass: line?.glass,
     rolling: line?.rolling,
   });
@@ -81,6 +87,8 @@ function applyChoices(target, s) {
   target.color = 'bronze-anodized';
   target.thermal = !bifold && s.thermal;
   target.nailOn = !bifold && s.nailOn;
+  target.narrowInterlock = !bifold && s.narrowInterlock;
+  target.narrowStile = false;
   target.glass = s.glass;
   target.rolling = bifold ? s.rolling : 'bottom';
   target.finish = s.finish;
@@ -110,7 +118,7 @@ export function prlOptionEditor(state, onPick, idp = 'prl-') {
       box(idp + 'product-bifold', 'Bifold', bifold, false, () => set({ product: 'bifold' }))),
     h('div', { class: 'lbl' }, 'Panels'),
     h('div', { class: 'labor-boxes', id: idp + 'panels' }, panels),
-    h('p', { class: 'fine' }, 'Bronze anodized, straight run. Other finishes, pockets, and corners are not priced yet.'));
+    h('p', { class: 'fine' }, 'Bronze anodized, straight run, standard stile. A 1 in. narrow stile, other finishes, pockets, and corners are not priced yet.'));
   if (bifold) {
     root.append(
       h('div', { class: 'lbl' }, 'Bifold'),
@@ -126,7 +134,8 @@ export function prlOptionEditor(state, onPick, idp = 'prl-') {
       h('div', { class: 'labor-boxes', id: idp + 'thermal' },
         box(idp + 'thermal-off', 'Standard', !state.thermal, false, () => set({ thermal: false })),
         box(idp + 'thermal-on', 'Max Thermal', state.thermal, false, () => set({ thermal: true })),
-        box(idp + 'nailon', 'Nail-on screen', state.nailOn, false, () => set({ nailOn: !state.nailOn }))),
+        box(idp + 'nailon', 'Nail-on screen', state.nailOn, false, () => set({ nailOn: !state.nailOn })),
+        box(idp + 'interlock', 'Narrow interlock', state.narrowInterlock, false, () => set({ narrowInterlock: !state.narrowInterlock }))),
       h('div', { class: 'lbl' }, 'Glass'),
       h('div', { class: 'labor-boxes', id: idp + 'glass' },
         box(idp + 'glass-sb70', 'Solarban 70', state.glass !== 'ea', false, () => set({ glass: 'sb70' })),
@@ -289,7 +298,8 @@ export function renderPrl(root, { calc, persist, rerender }) {
       brand: 'prl', series: line.series, type: line.type, panels: line.panels, color: line.color,
       w: line.w, h: line.h, qty: line.qty, unitsPerLine: 1,
       options: [], addons: [],
-      thermal: line.thermal, nailOn: line.nailOn, glass: line.glass, rolling: line.rolling,
+      thermal: line.thermal, nailOn: line.nailOn, narrowInterlock: line.narrowInterlock, narrowStile: false,
+      glass: line.glass, rolling: line.rolling,
       finish: line.finish, layout: line.layout, screen: line.screen, bifoldThermal: line.bifoldThermal,
       supplierPrice: null, customDescription: '',
       unitBase: p.unit, optionsEach: 0, unit: p.unit, rate: null, rateSet: settings.rateSet,

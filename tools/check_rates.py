@@ -101,7 +101,7 @@ settings = json.load(open('data/settings.default.json'))
 check(settings.get('rateSet') == 'p75', 'default rate set is P75')
 
 sw = open('sw.js').read()
-check("const CACHE = 'nwd-sales-v78-ux-fixes'" in sw, 'service worker cache should be nwd-sales-v78-ux-fixes')
+check("const CACHE = 'nwd-sales-v80-prl-quotes'" in sw, 'service worker cache should be nwd-sales-v80-prl-quotes')
 check('js/vendor/supabase-js-2.119.0.mjs' in sw, 'vendored supabase-js should be precached')
 check(os.path.isfile('js/vendor/supabase-js-2.119.0.mjs'), 'vendored supabase-js bundle missing')
 cloud = open('js/cloud.js').read()
@@ -239,7 +239,7 @@ check(prl.get('pricesAre') == 'dealer' and prl.get('applyMargin') is True, 'PRL 
 ms = prl['products']['multislide']
 bf = prl['products']['bifold']
 check(ms['perPanel'] == 1451.53 and ms['perSqFt'] == 30.81 and ms['constant'] == -1236.96, 'multi-slide formula')
-check(ms['thermalFactor'] == 1.21 and ms['nailOnScreen'] == 455, 'multi-slide thermal and nail-on screen')
+check(ms['thermalFactor'] == 1.21 and ms['nailOnScreen'] == 455 and ms['narrowInterlock'] == 360, 'multi-slide thermal, nail-on screen, and narrow interlock')
 check(ms['panels'] == {'min': 3, 'max': 5} and ms['width'] == {'min': 143, 'max': 287.5} and ms['height'] == {'min': 80, 'max': 120}, 'multi-slide range')
 check(bf['perPanel'] == 1392.99 and bf['perSqFt'] == 25.99 and bf['constant'] == 0 and bf['bottomRollingFactor'] == 1.0555, 'bifold formula')
 check(bf['panels'] == {'min': 3, 'max': 5} and bf['width'] == {'min': 95.5, 'max': 168} and bf['height'] == {'min': 80, 'max': 119}, 'bifold range')

@@ -2,6 +2,7 @@
 import { readFileSync } from 'node:fs';
 import { data, priceWindow, installUnit, totals, dealerToCustomer, quoteLine, compactWindowLine } from '../js/core.js';
 import { prlQuote, prlQuoteMessage } from '../js/prl.js';
+import { HELD_PRL } from '../js/held-configs.js';
 
 const load = (p) => JSON.parse(readFileSync(p, 'utf8'));
 data.rates = load('data/rates.json');
@@ -21,7 +22,8 @@ function line(extra = {}) {
   return {
     brand: 'prl', series: 'max', type: 'multislide', panels: 3, color: 'bronze-anodized',
     w: 144, h: 96, qty: 1, unitsPerLine: 1, glass: 'sb70', rolling: 'bottom',
-    thermal: false, nailOn: false, finish: 'bronze', layout: 'standard',
+    thermal: false, nailOn: false, narrowInterlock: false, narrowStile: false,
+    finish: 'bronze', layout: 'standard',
     screen: false, bifoldThermal: false, label: 'Family room',
     install: { type: 'prl', surcharges: [] },
     ...extra,
@@ -45,6 +47,14 @@ const bq = prlQuote(data.prl, b);
 near(bq.raw, bRaw, 'thermal then nail-on');
 check(bq.cost === Math.round(bRaw), '4-panel thermal nail-on dealer ' + bq.cost);
 check(Math.abs(bRaw - ((1451.53 * 4 + 30.81 * sq(192, 96) - 1236.96 + 455) * 1.21)) > 1, 'nail-on is not inside the thermal multiplier');
+
+const inter = prlQuote(data.prl, line({ narrowInterlock: true }));
+near(inter.raw, aRaw + 360, 'narrow interlock is a flat $360');
+check(inter.cost === aq.cost + 360, 'narrow interlock dealer is base plus 360');
+const thermalOnly = prlQuote(data.prl, line({ thermal: true }));
+const thermalInter = prlQuote(data.prl, line({ thermal: true, narrowInterlock: true }));
+near(thermalInter.raw, thermalOnly.raw + 360, 'narrow interlock is outside the thermal multiplier');
+check(quoteLine(line({ ...a, unit: ap.unit, narrowInterlock: true })).details.includes('1 in. narrow interlock'), 'quote names the narrow interlock');
 const bp = priceWindow(b);
 near(bp.unit, money(bq.cost / 0.55), '4-panel customer');
 check(installUnit(b.install, b) === 2500, '4-panel install');
@@ -102,6 +112,57 @@ const saved = { ...a, unit: ap.unit };
 const spoken = JSON.stringify(quoteLine(saved)) + JSON.stringify(compactWindowLine(saved));
 check(!/margin|dealer|\bcost\b/i.test(spoken), 'quote lines do not say cost or margin');
 check(quoteLine(saved).title.startsWith('PRL '), 'quote title names PRL');
+
+// Jason Alvarado dealer quotes, Jun 3–Dec 9 2026. maxPct is |app dealer − quote| / quote.
+// Revisions: Q303709 orig stays because the revision changed the height. Q311180's
+// 5-panel bottom-rolling price is the same-size pair that sets the 5.55% factor.
+// Q312623 is a slider plus storefront, so the app does not price that opening.
+const jason = [
+  ['Q300345 Kirch', { w: 143, h: 95.5 }, 6081.83, 0.017],
+  ['Q303709 Kogen 95.5', { panels: 5, w: 287.5, h: 95.5 }, 12052.31, 0.017],
+  ['Q303709 Kogen 120', { panels: 5, w: 287.5, h: 120 }, 13309.09, 0.017],
+  ['Q308608', { panels: 4, w: 192, h: 80 }, 7728.87, 0.017],
+  ['Q308817 Schaeufele', { w: 175.5, h: 95.5 }, 6701.59, 0.017],
+  ['Q308819 Michieli', { w: 159.5, h: 95 }, 6391.72, 0.017],
+  ['Q312484 Schaeufele', { w: 173, h: 95 }, 6649.77, 0.017],
+  ['Q312498 Crowley', { w: 168, h: 84 }, 6084.48, 0.017],
+  ['Q312489 Crowley', { w: 144, h: 80 }, 5611.09, 0.017],
+  ['Q312494 Crowley thermal', { w: 168, h: 84, thermal: true }, 7341.54, 0.02],
+  ['Q312491 Crowley thermal', { w: 144, h: 80, thermal: true }, 6847.78, 0.02],
+  ['Q303952 Adamson bifold', { series: 'bifold', type: 'bifold', panels: 3, w: 95.5, h: 95.5, rolling: 'top' }, 5948.67, 0.03],
+  ['Q305850 Adamson bifold', { series: 'bifold', type: 'bifold', panels: 3, w: 95.5, h: 95.5, rolling: 'top' }, 5998.67, 0.03],
+  ['Q311188 Hoolehan bifold', { series: 'bifold', type: 'bifold', panels: 5, w: 143, h: 119, rolling: 'top' }, 10053.19, 0.02],
+  ['Q311180 Hoolehan bottom', { series: 'bifold', type: 'bifold', panels: 5, w: 143, h: 119, rolling: 'bottom' }, 10611.25, 0.01],
+  ['Q311180 Hoolehan 4-panel bottom', { series: 'bifold', type: 'bifold', panels: 4, w: 143, h: 119, rolling: 'bottom' }, 9398, 0.035],
+  ['Q312496 Crowley bifold', { series: 'bifold', type: 'bifold', panels: 4, w: 168, h: 84, rolling: 'top' }, 8047.25, 0.02],
+  ['Q312492 Crowley bifold', { series: 'bifold', type: 'bifold', panels: 4, w: 144, h: 80, rolling: 'top' }, 7479.55, 0.03],
+];
+for (const [name, extra, jasonDealer, maxPct] of jason) {
+  const got = prlQuote(data.prl, line(extra));
+  const gap = got.cost == null ? Infinity : Math.abs(got.cost - jasonDealer) / jasonDealer;
+  check(got.cost != null && gap <= maxPct, `${name} dealer ${got.cost} vs Jason ${jasonDealer} (${(gap * 100).toFixed(2)}%)`);
+}
+
+const schokEa = prlQuote(data.prl, line({ panels: 4, w: 192, h: 84, glass: 'ea' }));
+check(schokEa.cost === 8260, 'Q313740 Schok all-operable Energy Advantage dealer ' + schokEa.cost);
+check(Math.abs(schokEa.cost - 7836.76) / 7836.76 < 0.06, 'Q313740 stays within 6% of Jason');
+
+const newRiver = prlQuote(data.prl, line({ panels: 4, w: 191.5, h: 95.5, glass: 'ea', nailOn: true }));
+check(newRiver.cost === 9192, 'Q312621 New River dealer ' + newRiver.cost);
+check((newRiver.cost - 7991.65) / 7991.65 > 0.10, 'Q312621 stays above Jason because three panels are fixed');
+
+check(data.prl.products.multislide.narrowInterlock === 360, 'interlock rate is the Chen difference');
+check(7065 - 6705 === 360, 'Q314601 minus Q314602 is $360');
+const chen = prlQuote(data.prl, line({ w: 132, h: 120 }));
+check(chen.cost == null && chen.errors.some((e) => /width/i.test(e)), 'Chen 132 in. width is outside the quoted range');
+const chenStile = prlQuote(data.prl, line({ w: 168, h: 96, narrowStile: true }));
+check(chenStile.quoteRequired && chenStile.cost == null && /narrow stile/.test(prlQuoteMessage(chenStile)), 'narrow stile is not priced');
+check(HELD_PRL.includes('narrow-stile') && !HELD_PRL.includes('narrow-interlock'), 'narrow stile stays held and the interlock does not');
+
+const schokTwo = prlQuote(data.prl, line({ panels: 2, w: 118, h: 96 }));
+check(schokTwo.cost == null, 'Q313754 2-panel 118 in. opening is not quoted');
+const storefront = prlQuote(data.prl, line({ panels: 2, w: 95.75, h: 95.5 }));
+check(storefront.cost == null, 'Q312623 slider plus storefront is not quoted as a 2-panel door');
 
 const job = totals({ lines: [saved], extras: [], promoCode: '', percentDiscount: 0, stuccoRepair: { on: false } });
 near(job.windows, ap.unit, 'product is the materials line');

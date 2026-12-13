@@ -41,7 +41,9 @@ function sizeOf(line) {
 }
 
 // Dealer amount from the sheet's Calculator formulas.
-// Multi-slide: (per panel × panels + per sq ft × sq ft + constant) × thermal × glass, then the nail-on screen.
+// Multi-slide: (per panel × panels + per sq ft × sq ft + constant) × thermal × glass,
+// then the nail-on screen and the 1 in. narrow interlock. Both adders sit outside
+// the multipliers. The $360 interlock is Q314601 minus Q314602.
 // Bifold: (per panel × panels + per sq ft × sq ft) × bottom-rolling when that option is on.
 // The published lookup rounds that result to the nearest dollar. raw is the unrounded formula.
 export function prlDealerAmount(book, line) {
@@ -55,6 +57,7 @@ export function prlDealerAmount(book, line) {
     if (line?.thermal) raw *= Number(spec.thermalFactor) || 1;
     if (line?.glass === 'ea') raw *= Number(book?.glass?.ea?.factor) || 1;
     if (line?.nailOn) raw += Number(spec.nailOnScreen) || 0;
+    if (line?.narrowInterlock) raw += Number(spec.narrowInterlock) || 0;
   } else if (line?.rolling === 'bottom') {
     raw *= Number(spec.bottomRollingFactor) || 1;
   }
@@ -66,6 +69,7 @@ function quoteReasons(book, line, spec) {
   const reasons = [];
   const panels = panelsOf(line);
   if (line?.finish === 'other') reasons.push('Finishes other than bronze anodized');
+  if (line?.narrowStile) reasons.push('1 in. narrow stile');
   if (line?.layout === 'pocket') reasons.push('Pocket units');
   if (line?.layout === 'corner') reasons.push('90-degree corner units');
   if (panels > (spec?.panels?.max || 5)) reasons.push('6 or more panels');
@@ -121,6 +125,7 @@ export function prlDescription(book, line) {
   const details = ['Bronze anodized', hang, glassName];
   if (line?.thermal) details.push('Max Thermal');
   if (line?.nailOn) details.push('Nail-on screen');
+  if (line?.narrowInterlock) details.push('1 in. narrow interlock');
   const even = spec?.id === 'bifold' && panels % 2 === 0 && panels >= spec.panels.min && panels <= spec.panels.max;
   return {
     title: `PRL ${spec?.id === 'bifold' ? 'bifold' : 'Max multi-slide'}${panels ? `, ${panels}-panel` : ''}`,
