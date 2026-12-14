@@ -164,8 +164,8 @@ else ok('4-corner homography');
 for (const needle of ['data/overlay-specs.json', 'js/overlay-render.js']) {
   if (!sw.includes(needle)) fail('service worker should precache ' + needle);
 }
-if (!sw.includes('nwd-sales-v86-window-photo')) fail('cache should be v86');
-else ok('cache nwd-sales-v86-window-photo');
+if (!sw.includes('nwd-sales-v87-real-masters')) fail('cache should be v87');
+else ok('cache nwd-sales-v87-real-masters');
 const face = visibleFace(specs, 'V300');
 const face4 = visibleFace(specs, 'V400');
 if (Math.abs(face.block - 2.5625) > 0.001) fail('V300 block face should be 2-9/16, got ' + face.block);
@@ -174,6 +174,57 @@ if (Math.abs(face.zbarTotal - 4.0625) > 0.001) fail('V300 Z-bar total visible sh
 else ok('V300 Z-bar visible ' + face.zbarLip + ' lip + ' + face.block + ' face = ' + face.zbarTotal);
 if (Math.abs(face4.block - 2.875) > 0.001 || Math.abs(face4.zbarTotal - 5) > 0.001) fail('V400 faces ' + face4.block + ' / ' + face4.zbarTotal);
 else ok('V400 block face ' + face4.block + ' in, Z-bar total ' + face4.zbarTotal + ' in');
+
+const masters = JSON.parse(read('data/overlay/masters/manifest.json'));
+const photos = masters.masters.filter((m) => m.origin === 'photo');
+const need = ['A100_casement_black', 'A100_picture_black', 'A100_vslider_sandtone', 'A100_hslider_black', 'A250_vslider_bronze-anodized', 'V250_hslider_black', 'V300_casement_black', 'V400_hslider_adobe'];
+for (const id of need) {
+  const row = photos.find((m) => m.id === id);
+  if (!row) { fail('showroom master missing ' + id); continue; }
+  const file = join(root, row.file);
+  const head = readFileSync(file).subarray(0, 12);
+  if (head.toString('ascii', 0, 4) !== 'RIFF' || head.toString('ascii', 8, 12) !== 'WEBP') fail(id + ' is not webp');
+}
+if (photos.length >= 8) ok('showroom photos ' + photos.map((m) => m.id).join(', '));
+else fail('expected 8 showroom photos');
+if (!usesDrawing(specs, 'V300', 'casement', 'black')) fail('V300 casement should draw');
+else ok('V300 casement is a drawing style');
+if (!usesDrawing(specs, 'A250', 'vslider', 'bronze-anodized')) fail('A250 single hung should draw');
+else ok('A250 single hung is a drawing style');
+if (!usesDrawing(specs, 'andersen100', 'casement', 'black')) fail('Andersen casement should draw');
+else ok('Andersen 100 casement is a drawing style');
+const v250 = layoutWindow(specs, { series: 'V250', type: 'hslider', frame: 'block', widthIn: 48, heightIn: 36 });
+if (Math.abs(v250.sight - 1.25) > 0.001) fail('V250 sightline should be 1-1/4, got ' + v250.sight);
+else ok('V250 sightline 1-1/4 in');
+const v250z = layoutWindow(specs, { series: 'V250', type: 'hslider', frame: 'zbar', widthIn: 48, heightIn: 36 });
+if (!(v250z.lip > v250.lip)) fail('V250 Z-bar should lap the wall');
+else ok('V250 Z-bar lip ' + v250z.lip + ' in');
+const w = 48;
+const h = 72;
+const data = new Uint8ClampedArray(w * h * 4);
+for (let y = 0; y < h; y++) {
+  for (let x = 0; x < w; x++) {
+    const i = (y * w + x) * 4;
+    const frame = x < 8 || y < 8 || x >= w - 8 || y >= h - 8;
+    data[i] = frame ? 20 : 0;
+    data[i + 1] = frame ? 20 : 0;
+    data[i + 2] = frame ? 20 : 0;
+    data[i + 3] = frame ? 255 : 0;
+  }
+}
+const sliced = renderWindowRaster(specs, { series: 'V300', type: 'picture', color: 'black', frame: 'block', widthIn: 36, heightIn: 48, ppi: 6 }, {
+  width: w, height: h, data, guide: { framePx: { left: 8, right: 8, top: 8, bottom: 8 }, meetingStileXPx: [], meetingRailYPx: [], bandIn: 2.5625, includesFin: false },
+}, {});
+const fx = Math.round((sliced.pad + 0.2) * sliced.ppi);
+const fy = Math.round((sliced.pad + 0.2) * sliced.ppi);
+const fi = (fy * sliced.pxW + fx) * 4;
+if (sliced.data[fi + 3] < 200) fail('9-slice frame pixel should be opaque');
+else ok('9-slice keeps the master frame');
+const gx = Math.round((sliced.pad + 18) * sliced.ppi);
+const gy = Math.round((sliced.pad + 24) * sliced.ppi);
+const gi = (gy * sliced.pxW + gx) * 4;
+if (sliced.data[gi + 3] < 200) fail('glass should hide the old window by default');
+else ok('glass is opaque when the old window is hidden');
 
 if (failed) {
   console.error(failed + ' failed');

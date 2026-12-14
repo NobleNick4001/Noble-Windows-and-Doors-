@@ -29,10 +29,10 @@ async function shot(sel, file, pad = 8) {
 await page.setViewport({ width: 1280, height: 900, deviceScaleFactor: 1 });
 await page.goto('http://127.0.0.1:8765/tools/overlay-real.html', { waitUntil: 'networkidle0' });
 await page.waitForFunction(() => window.__overlayReady === true, { timeout: 120000 });
-await shot('#hero-v300-zbar', 'overlay-v300-xo-white-zbar.png');
-await shot('#hero-v400-black', 'overlay-v400-sh-black.png');
-await shot('#hero-a100-sand', 'overlay-a100-pw-sandtone.png');
-await shot('#hero-v300-adobe', 'overlay-v300-xo-adobe.png');
+await shot('#hero-v250-zbar', 'overlay-v250-xo-black-zbar.png');
+await shot('#hero-v400-adobe', 'overlay-v400-xo-adobe-grids.png');
+await shot('#hero-a100-sand', 'overlay-a100-sh-sandtone.png');
+await shot('#hero-a100-case', 'overlay-a100-casement-black.png');
 await shot('#compare', 'overlay-vs-product.png');
 await shot('#frames', 'overlay-block-zbar-stucco.png');
 await shot('#corner-crop', 'overlay-corner.png');

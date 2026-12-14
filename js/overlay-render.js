@@ -5,6 +5,7 @@ const STYLE_CUSTOMER = {
   hslider: 'Horizontal Slider',
   vslider: 'Vertical Slider (Single Hung)',
   picture: 'Picture',
+  casement: 'Casement',
 };
 
 export function specSeriesId(series) {

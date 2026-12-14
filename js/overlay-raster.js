@@ -5,15 +5,9 @@ import { layoutWindow, colorHex, sightlineIn, lipIn } from './overlay-render.js'
 
 export function productFile(series, type, color) {
   const id = series === 'andersen100' || series === '100' || series === 'A100' ? 'A100' : series;
-  if (id === 'V300' || id === 'V400') {
-    const c = color === 'black' ? 'black' : color === 'adobe' ? 'adobe' : 'white';
-    const kind = type === 'vslider' || type === 'picture' ? type : 'hslider';
-    return `data/overlay/${id}_${kind}_${c}.webp`;
-  }
-  if (id === 'A100') {
-    return type === 'picture'
-      ? 'data/overlay/andersen100_picture_black.webp'
-      : 'data/overlay/andersen100_hslider_black_nailfin.webp';
+  const style = ['hslider', 'vslider', 'picture', 'casement'].includes(type) ? type : 'hslider';
+  if (id === 'V250' || id === 'V300' || id === 'V400' || id === 'A100' || id === 'A250') {
+    return `data/overlay/masters/${id}_${style}_${color}.webp`;
   }
   return '';
 }
@@ -222,7 +216,7 @@ function drawLip(img, x, y, w, h, lip, base, balance) {
   }
 }
 
-function paintGlass(img, rect, reflect, screen, grids, bar, prairie, headShadow) {
+function paintGlass(img, rect, reflect, screen, grids, bar, prairie, headShadow, hideOld = true) {
   const { x, y, w, h } = rect;
   if (w < 2 || h < 2) return;
   for (let yy = 0; yy < h; yy++) {
@@ -268,7 +262,7 @@ function paintGlass(img, rect, reflect, screen, grids, bar, prairie, headShadow)
         g = inset === 0 ? 44 : 176;
         b = inset === 0 ? 48 : 182;
       }
-      put(img, img.width, x + xx, y + yy, [r, g, b], 255);
+      put(img, img.width, x + xx, y + yy, [r, g, b], hideOld ? 255 : 108);
     }
   }
   if (grids === 'colonial' || grids === 'prairie') {
@@ -520,6 +514,132 @@ function rotate(src) {
   return data;
 }
 
+function axisCuts(masterLen, frameNear, frameFar, rails, targetLen, targetNear, targetFar, targetRail) {
+  const src = [0, frameNear];
+  const dst = [0, targetNear];
+  const inner0 = targetNear;
+  const inner1 = targetLen - targetFar;
+  const rail = rails && rails.length ? rails[0] : null;
+  if (rail && rail[1] > rail[0] + 1 && inner1 - inner0 > targetRail + 4) {
+    const tw = Math.min(targetRail, inner1 - inner0 - 4);
+    const mid = (inner0 + inner1) / 2;
+    src.push(rail[0], rail[1]);
+    dst.push(mid - tw / 2, mid + tw / 2);
+  }
+  src.push(masterLen - frameFar, masterLen);
+  dst.push(targetLen - targetFar, targetLen);
+  return { src, dst };
+}
+function mapAxis(p, src, dst) {
+  for (let i = 0; i < dst.length - 1; i++) {
+    const d0 = dst[i];
+    const d1 = dst[i + 1];
+    if (p <= d1 || i === dst.length - 2) {
+      const span = d1 - d0;
+      const t = span === 0 ? 0 : (p - d0) / span;
+      return src[i] + t * (src[i + 1] - src[i]);
+    }
+  }
+  return src[src.length - 1];
+}
+function stampBar(img, x, y, w, h, barImg) {
+  if (!barImg || w < 1 || h < 1) return;
+  for (let yy = 0; yy < h; yy++) {
+    const across = ((yy + 0.5) / h) * (barImg.height - 1);
+    for (let xx = 0; xx < w; xx++) {
+      const along = ((xx + 0.5) / w) * (barImg.width - 1);
+      const p = sample(barImg, along, across);
+      if (p[3] < 12) continue;
+      put(img, img.width, x + xx, y + yy, p, Math.min(255, p[3]));
+    }
+  }
+}
+function paintBars(img, pane, grids, barPx, prairie, barImg) {
+  const { x, y, w, h } = pane;
+  if (w < 8 || h < 8) return;
+  const thick = Math.max(2, barPx);
+  if (grids === 'prairie') {
+    const ix = Math.min(prairie, w * 0.28);
+    const iy = Math.min(prairie, h * 0.28);
+    stampBar(img, x + ix, y + iy, w - 2 * ix, thick, barImg);
+    stampBar(img, x + ix, y + h - iy - thick, w - 2 * ix, thick, barImg);
+    stampBar(img, x + ix, y + iy, thick, h - 2 * iy, barImg);
+    stampBar(img, x + w - ix - thick, y + iy, thick, h - 2 * iy, barImg);
+    return;
+  }
+  const cols = w < thick * 10 ? 1 : w < thick * 22 ? 2 : 3;
+  const rows = h < thick * 10 ? 1 : h < thick * 22 ? 2 : 3;
+  for (let i = 1; i < cols; i++) stampBar(img, x + Math.round((w * i) / cols - thick / 2), y, thick, h, barImg);
+  for (let i = 1; i < rows; i++) stampBar(img, x, y + Math.round((h * i) / rows - thick / 2), w, thick, barImg);
+}
+function paintMaster(img, source, box) {
+  const g = source.guide;
+  const f = g.framePx || { left: 8, right: 8, top: 8, bottom: 8 };
+  const srcMed = Math.max(1, (Number(f.left) + Number(f.right) + Number(f.top) + Number(f.bottom)) / 4);
+  const { ox, oy, fw, fh, ppi, lay, lipPx } = box;
+  const scale = (lay.sight * ppi) / srcMed;
+  const clampW = Math.max(2, Math.floor(fw * 0.42));
+  const clampH = Math.max(2, Math.floor(fh * 0.42));
+  const tL = Math.max(2, Math.min(clampW, Math.round(f.left * scale)));
+  const tR = Math.max(2, Math.min(clampW, Math.round(f.right * scale)));
+  const tT = Math.max(2, Math.min(clampH, Math.round(f.top * scale)));
+  const tB = Math.max(2, Math.min(clampH, Math.round(f.bottom * scale)));
+  const railsX = (g.meetingStileXPx || []).filter((p) => p && p[1] > p[0]);
+  const railsY = (g.meetingRailYPx || []).filter((p) => p && p[1] > p[0]);
+  const meetPx = Math.max(3, Math.round(lay.meet * ppi));
+  const xC = axisCuts(source.width, f.left, f.right, railsX, fw, tL, tR, meetPx);
+  const yC = axisCuts(source.height, f.top, f.bottom, railsY, fh, tT, tB, meetPx);
+  if (lipPx > 1) {
+    const edge = 4;
+    for (let y = -lipPx; y < fh + lipPx; y++) {
+      for (let x = -lipPx; x < fw + lipPx; x++) {
+        const inside = x >= 0 && y >= 0 && x < fw && y < fh;
+        if (inside) continue;
+        let sx;
+        let sy;
+        if (x < 0) sx = (Math.max(0, lipPx + x) / lipPx) * edge;
+        else if (x >= fw) sx = source.width - edge + ((x - fw) / lipPx) * edge;
+        else sx = mapAxis(x + 0.5, xC.src, xC.dst);
+        if (y < 0) sy = (Math.max(0, lipPx + y) / lipPx) * edge;
+        else if (y >= fh) sy = source.height - edge + ((y - fh) / lipPx) * edge;
+        else sy = mapAxis(y + 0.5, yC.src, yC.dst);
+        const p = sample(source, sx, sy);
+        if (p[3] < 20) continue;
+        put(img, img.width, ox + x, oy + y, p, p[3]);
+      }
+    }
+  }
+  for (let y = 0; y < fh; y++) {
+    const sy = mapAxis(y + 0.5, yC.src, yC.dst);
+    for (let x = 0; x < fw; x++) {
+      const sx = mapAxis(x + 0.5, xC.src, xC.dst);
+      const p = sample(source, sx, sy);
+      if (p[3] < 16) continue;
+      put(img, img.width, ox + x, oy + y, p, p[3]);
+    }
+  }
+  const panes = [];
+  const xBreaks = xC.dst;
+  const yBreaks = yC.dst;
+  for (let j = 1; j < yBreaks.length - 1; j += 2) {
+    for (let i = 1; i < xBreaks.length - 1; i += 2) {
+      const x0 = Math.round(xBreaks[i]);
+      const x1 = Math.round(xBreaks[i + 1]);
+      const y0 = Math.round(yBreaks[j]);
+      const y1 = Math.round(yBreaks[j + 1]);
+      if (x1 - x0 < 4 || y1 - y0 < 4) continue;
+      const right = i >= 3;
+      const lower = j >= 3;
+      panes.push({
+        x: ox + x0, y: oy + y0, w: x1 - x0, h: y1 - y0,
+        screen: (box.type === 'hslider' && right) || (box.type === 'vslider' && lower),
+      });
+    }
+  }
+  if (!panes.length) panes.push({ x: ox + tL, y: oy + tT, w: Math.max(2, fw - tL - tR), h: Math.max(2, fh - tT - tB), screen: false });
+  return panes;
+}
+
 export function renderWindowRaster(specs, opts, source, env = {}) {
   const lay = layoutWindow(specs, opts);
   let ppi = opts.ppi || 28;
@@ -543,46 +663,55 @@ export function renderWindowRaster(specs, opts, source, env = {}) {
   const geom = source ? analyzeProduct(source) : null;
   if (env.reflect?.data) env.reflect = soften(env.reflect);
 
-  if (lipPx > 1) drawLip(img, ox, oy, fw, fh, lipPx, base, balance);
-
-  const g = geom?.glasses || [];
-  if (g.length) {
-    extrudeFrame(img, source, g, ox, oy, fw, fh, sight, meet, opts.type, tone, balance);
-  } else {
-    drawProcedural(img, ox, oy, fw, fh, sight, meet, opts.type, base, balance);
-  }
-
   const bar = Math.max(2, Math.round((Number(specs?.grids?.barIn?.in) || 0.625) * ppi));
   const prairie = Math.max(4, Math.round((Number(specs?.grids?.prairieInsetIn?.in) || 4) * ppi));
   const headShadow = Math.max(6, Math.round(sight * 0.45));
-  const panes = [];
-  if (opts.type === 'hslider') {
-    const mid = ox + Math.round(fw / 2);
-    const rail = Math.round(meet / 2);
-    panes.push({ x: ox + sight, y: oy + sight, w: mid - rail - (ox + sight), h: fh - 2 * sight, screen: false });
-    panes.push({ x: mid + rail, y: oy + sight, w: ox + fw - sight - (mid + rail), h: fh - 2 * sight, screen: true });
-  } else if (opts.type === 'vslider') {
-    const mid = oy + Math.round(fh / 2);
-    const rail = Math.round(meet / 2);
-    panes.push({ x: ox + sight, y: oy + sight, w: fw - 2 * sight, h: mid - rail - (oy + sight), screen: false });
-    panes.push({ x: ox + sight, y: mid + rail, w: fw - 2 * sight, h: oy + fh - sight - (mid + rail), screen: true });
+  const hideOld = opts.hideOld !== false;
+  let panes = [];
+  const mastered = !!(source?.guide && source?.data);
+  if (mastered) {
+    const useLip = (source.guide.includesFin && (opts.frame === 'block' || opts.frame === 'nailfin')) ? 0 : lipPx;
+    panes = paintMaster(img, source, { ox, oy, fw, fh, ppi, lay, lipPx: useLip, type: opts.type, frame: opts.frame });
   } else {
-    panes.push({ x: ox + sight, y: oy + sight, w: fw - 2 * sight, h: fh - 2 * sight, screen: false });
+    if (lipPx > 1) drawLip(img, ox, oy, fw, fh, lipPx, base, balance);
+    const g = geom?.glasses || [];
+    if (g.length) extrudeFrame(img, source, g, ox, oy, fw, fh, sight, meet, opts.type, tone, balance);
+    else drawProcedural(img, ox, oy, fw, fh, sight, meet, opts.type, base, balance);
   }
-  for (const pane of panes) paintGlass(img, pane, env.reflect, pane.screen, opts.grids, bar, prairie, headShadow);
+  if (!mastered) {
+    if (opts.type === 'hslider') {
+      const mid = ox + Math.round(fw / 2);
+      const rail = Math.round(meet / 2);
+      panes.push({ x: ox + sight, y: oy + sight, w: mid - rail - (ox + sight), h: fh - 2 * sight, screen: false });
+      panes.push({ x: mid + rail, y: oy + sight, w: ox + fw - sight - (mid + rail), h: fh - 2 * sight, screen: true });
+    } else if (opts.type === 'vslider') {
+      const mid = oy + Math.round(fh / 2);
+      const rail = Math.round(meet / 2);
+      panes.push({ x: ox + sight, y: oy + sight, w: fw - 2 * sight, h: mid - rail - (oy + sight), screen: false });
+      panes.push({ x: ox + sight, y: mid + rail, w: fw - 2 * sight, h: oy + fh - sight - (mid + rail), screen: true });
+    } else {
+      panes.push({ x: ox + sight, y: oy + sight, w: fw - 2 * sight, h: fh - 2 * sight, screen: false });
+    }
+  }
+  for (const pane of panes) {
+    paintGlass(img, pane, env.reflect, pane.screen, source?.bar ? '' : opts.grids, bar, prairie, headShadow, hideOld);
+    if (source?.bar && opts.grids) paintBars(img, pane, opts.grids, bar, prairie, source.bar);
+  }
 
   const outerX = ox - lipPx;
   const outerY = oy - lipPx;
   contactShadow(img, outerX, outerY, fw + lipPx * 2, fh + lipPx * 2, Math.max(8, Math.round(0.42 * ppi)));
 
-  for (let y = 0; y < pxH; y += 1) {
-    for (let x = 0; x < pxW; x += 1) {
-      const i = (y * pxW + x) * 4;
-      if (data[i + 3] < 8) continue;
-      const n = (hash(x, y) - 0.5) * 14;
-      data[i] = Math.max(0, Math.min(255, data[i] + n));
-      data[i + 1] = Math.max(0, Math.min(255, data[i + 1] + n));
-      data[i + 2] = Math.max(0, Math.min(255, data[i + 2] + n * 0.85));
+  if (!mastered) {
+    for (let y = 0; y < pxH; y += 1) {
+      for (let x = 0; x < pxW; x += 1) {
+        const i = (y * pxW + x) * 4;
+        if (data[i + 3] < 8) continue;
+        const n = (hash(x, y) - 0.5) * 14;
+        data[i] = Math.max(0, Math.min(255, data[i] + n));
+        data[i + 1] = Math.max(0, Math.min(255, data[i + 1] + n));
+        data[i + 2] = Math.max(0, Math.min(255, data[i + 2] + n * 0.85));
+      }
     }
   }
 

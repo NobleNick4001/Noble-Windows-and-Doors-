@@ -28,6 +28,8 @@
     import { renderWindowRaster, productFile, warp, outerQuad, customerCaption } from '/js/overlay-render.js';
 
     const specs = await fetch('/data/overlay-specs.json').then((r) => r.json());
+    const masterList = await fetch('/data/overlay/masters/manifest.json').then((r) => r.json());
+    const seriesId = (s) => (s === 'andersen100' || s === '100' || s === 'A100') ? 'A100' : s;
     data.rates = await fetch('/data/rates.json').then((r) => r.json());
     const e = estimates.startNew();
     e.customer = { name: 'Sample Home', first: 'Sample', last: 'Home', address: '12 Stucco Lane', phone: '', email: '' };
@@ -82,18 +84,21 @@
       { x: w * box[6], y: h * box[7] },
     ]);
     const jobs = [
-      ['hero-v300-zbar', '/assets/gallery/milgard-v300-01.jpg', { series: 'V300', type: 'hslider', color: 'white', frame: 'zbar', widthIn: 60, heightIn: 54 }, [0.09, 0.18, 0.78, 0.17, 0.80, 0.74, 0.08, 0.76], 'V300 XO white, Z-bar'],
-      ['hero-v400-black', '/assets/gallery/milgard-v400-tuscany-02.jpg', { series: 'V400', type: 'vslider', color: 'black', frame: 'block', widthIn: 36, heightIn: 48 }, [0.075, 0.355, 0.46, 0.35, 0.47, 0.60, 0.07, 0.605], 'V400 single hung, black'],
-      ['hero-a100-sand', '/assets/gallery/andersen-100-01.jpg', { series: 'A100', type: 'picture', color: 'sandtone', frame: 'stucco', widthIn: 48, heightIn: 36 }, [0.62, 0.22, 0.90, 0.21, 0.91, 0.74, 0.61, 0.75], 'Andersen 100 picture, Sandtone, flush fin'],
-      ['hero-v300-adobe', '/assets/gallery/milgard-v300-03.jpg', { series: 'V300', type: 'hslider', color: 'adobe', frame: 'block', widthIn: 48, heightIn: 48, grids: 'colonial' }, [0.38, 0.22, 0.92, 0.20, 0.96, 0.72, 0.36, 0.74], 'V300 XO Adobe, block, grids'],
+      ['hero-v250-zbar', '/assets/gallery/milgard-v300-01.jpg', { series: 'V250', type: 'hslider', color: 'black', frame: 'zbar', widthIn: 60, heightIn: 36 }, [0.09, 0.18, 0.78, 0.17, 0.80, 0.74, 0.08, 0.76], 'V250 XO black, real photo, Z-bar'],
+      ['hero-v400-adobe', '/assets/gallery/milgard-v400-tuscany-02.jpg', { series: 'V400', type: 'hslider', color: 'adobe', frame: 'block', widthIn: 60, heightIn: 36, grids: 'colonial' }, [0.075, 0.355, 0.46, 0.35, 0.47, 0.60, 0.07, 0.605], 'V400 XO Adobe, real photo, grids'],
+      ['hero-a100-sand', '/assets/gallery/andersen-100-01.jpg', { series: 'A100', type: 'vslider', color: 'sandtone', frame: 'stucco', widthIn: 36, heightIn: 60 }, [0.62, 0.22, 0.90, 0.21, 0.91, 0.74, 0.61, 0.75], 'Andersen 100 single hung, Sandtone, real photo'],
+      ['hero-a100-case', '/assets/gallery/milgard-v300-03.jpg', { series: 'A100', type: 'casement', color: 'black', frame: 'block', widthIn: 24, heightIn: 60 }, [0.38, 0.22, 0.62, 0.20, 0.64, 0.72, 0.36, 0.74], 'Andersen 100 casement, black, real photo'],
     ];
     const heroHost = document.getElementById('heroes');
     const sources = new Map();
     async function sourceFor(opts) {
-      const file = productFile(opts.series, opts.type, opts.color);
+      const rec = masterList.masters.find((m) => m.series === seriesId(opts.series) && m.style === opts.type && m.color === opts.color);
+      const file = rec?.file || productFile(opts.series, opts.type, opts.color);
       if (!sources.has(file)) {
         const im = await loadImage('/' + file);
-        sources.set(file, pixels(im));
+        const src = pixels(im);
+        if (rec) src.guide = rec;
+        sources.set(file, src);
       }
       return sources.get(file);
     }
@@ -122,13 +127,13 @@
     }
     const cmp = document.getElementById('compare');
     const pairs = [
-      ['/data/overlay/V300_hslider_white.webp', { series: 'V300', type: 'hslider', color: 'white', frame: 'block', widthIn: 48, heightIn: 36 }, 'V300 white, product photo and render'],
-      ['/data/overlay/V400_hslider_black.webp', { series: 'V400', type: 'hslider', color: 'black', frame: 'block', widthIn: 48, heightIn: 36 }, 'V400 black, product photo and render'],
-      ['/data/overlay/andersen100_picture_black.webp', { series: 'A100', type: 'picture', color: 'black', frame: 'block', widthIn: 36, heightIn: 54 }, 'Andersen 100 black, product photo and render'],
+      ['/data/overlay/masters/V300_casement_black.webp', { series: 'V300', type: 'casement', color: 'black', frame: 'block', widthIn: 28, heightIn: 48 }, 'V300 casement black, showroom photo and scaled render'],
+      ['/data/overlay/masters/V400_hslider_adobe.webp', { series: 'V400', type: 'hslider', color: 'adobe', frame: 'block', widthIn: 60, heightIn: 36 }, 'V400 Adobe slider, showroom photo and scaled render'],
+      ['/data/overlay/masters/A100_hslider_black.webp', { series: 'A100', type: 'hslider', color: 'black', frame: 'block', widthIn: 48, heightIn: 48 }, 'Andersen 100 slider black, showroom photo and scaled render'],
     ];
     for (const [file, opts, cap] of pairs) {
       const real = await loadImage(file);
-      const src = pixels(real);
+      const src = await sourceFor(opts);
       const made = renderWindowRaster(specs, opts, src, {});
       const flat = document.createElement('canvas');
       flat.width = made.pxW; flat.height = made.pxH;
@@ -152,7 +157,7 @@
     }
     const frameHost = document.getElementById('frames');
     for (const frame of ['block', 'zbar', 'stucco']) {
-      const { photo } = await place('/assets/gallery/milgard-v300-01.jpg', { series: 'V300', type: 'hslider', color: 'white', frame, widthIn: 60, heightIn: 54 }, [0.09, 0.18, 0.78, 0.17, 0.80, 0.74, 0.08, 0.76]);
+      const { photo } = await place('/assets/gallery/milgard-v300-01.jpg', { series: 'V250', type: 'hslider', color: 'black', frame, widthIn: 60, heightIn: 36 }, [0.09, 0.18, 0.78, 0.17, 0.80, 0.74, 0.08, 0.76]);
       const fig = document.createElement('figure');
       fig.id = 'frame-' + frame;
       const fc = document.createElement('figcaption');
@@ -160,8 +165,8 @@
       fig.append(photo, fc);
       frameHost.append(fig);
     }
-    const cornerSrc = await sourceFor({ series: 'V300', type: 'hslider', color: 'white' });
-    const cornerMade = renderWindowRaster(specs, { series: 'V300', type: 'hslider', color: 'white', frame: 'zbar', widthIn: 48, heightIn: 36 }, cornerSrc, {});
+    const cornerSrc = await sourceFor({ series: 'V300', type: 'casement', color: 'black' });
+    const cornerMade = renderWindowRaster(specs, { series: 'V300', type: 'casement', color: 'black', frame: 'zbar', widthIn: 28, heightIn: 48 }, cornerSrc, {});
     const corner = document.createElement('canvas');
     corner.width = 420; corner.height = 420;
     const cg = corner.getContext('2d');
@@ -172,7 +177,7 @@
     const cfig = document.createElement('figure');
     cfig.id = 'corner-crop';
     const cc = document.createElement('figcaption');
-    cc.textContent = 'Corner detail, V300 Z-bar';
+    cc.textContent = 'Corner detail, V300 casement, Z-bar';
     cfig.append(corner, cc);
     document.getElementById('corner').append(cfig);
 

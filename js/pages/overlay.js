@@ -9,6 +9,7 @@ const SAVE_MAX = 2000;
 const COLOR_FROM = {
   ww: 'white', bw: 'black', bb: 'black', adobe: 'adobe', bronze: 'bronze',
   sandtone: 'sandtone', sandtone_sandtone: 'sandtone', white: 'white', black: 'black',
+  'bronze-anodized': 'bronze-anodized', 'clear-anodized': 'clear-anodized',
 };
 const FRAME_IDS = ['block', 'zbar', 'stucco', 'nailfin'];
 const S = {
@@ -26,6 +27,8 @@ const S = {
   compare: 1,
   lock: false,
   grids: '',
+  hideOld: true,
+  masters: null,
   w: 36,
   h: 48,
   lineId: '',
@@ -50,6 +53,16 @@ function loadManifest() {
   }
   return manifestPromise;
 }
+function loadMasters() {
+  if (!mastersPromise) {
+    mastersPromise = fetch('data/overlay/masters/manifest.json').then((r) => {
+      if (!r.ok) throw new Error('masters ' + r.status);
+      return r.json();
+    });
+  }
+  return mastersPromise;
+}
+let mastersPromise = null;
 function loadSpecs() {
   if (!specsPromise) {
     specsPromise = fetch('data/overlay-specs.json').then((r) => {
@@ -83,6 +96,10 @@ function colorsFor(series, type, frame) {
 }
 function drawingOn() {
   return !!(S.specs && usesDrawing(S.specs, S.series, S.type, S.color));
+}
+function masterRec() {
+  const id = specSeriesId(S.series);
+  return S.masters?.masters?.find((m) => m.series === id && m.style === S.type && m.color === S.color) || null;
 }
 function snap() {
   if (drawingOn()) {
@@ -135,7 +152,7 @@ function asCanvas(im) {
   return c;
 }
 function drawKey() {
-  return [S.series, S.type, S.color, S.frame, S.w, S.h, S.grids, S.name, drawingOn() ? 'd' : 'p'].join('|');
+  return [S.series, S.type, S.color, S.frame, S.w, S.h, S.grids, S.hideOld ? 'h' : 's', S.name, drawingOn() ? 'd' : 'p'].join('|');
 }
 function blurDown(imageData, sw, sh, dw, dh) {
   const src = imageData.data;
@@ -200,7 +217,7 @@ function ensureDrawn() {
   const finish = (source) => {
     const made = renderWindowRaster(S.specs, {
       series: S.series, type: S.type, color: S.color, frame: S.frame,
-      widthIn: S.w, heightIn: S.h, grids: S.grids,
+      widthIn: S.w, heightIn: S.h, grids: S.grids, hideOld: S.hideOld !== false,
     }, source, envFromPhoto());
     const c = document.createElement('canvas');
     c.width = made.pxW;
@@ -210,8 +227,9 @@ function ensureDrawn() {
     drawn.delete('pend:' + key);
     redraw();
   };
-  const file = productFile(S.series, S.type, S.color);
-  if (!file) { finish(null); return null; }
+  const rec = masterRec();
+  const file = rec?.file || productFile(S.series, S.type, S.color);
+  if (!file || !rec) { finish(null); return null; }
   const im = new Image();
   im.onload = () => {
     const c = document.createElement('canvas');
@@ -219,7 +237,23 @@ function ensureDrawn() {
     c.height = im.naturalHeight;
     const g = c.getContext('2d');
     g.drawImage(im, 0, 0);
-    finish({ width: c.width, height: c.height, data: g.getImageData(0, 0, c.width, c.height).data });
+    const source = { width: c.width, height: c.height, data: g.getImageData(0, 0, c.width, c.height).data, guide: rec };
+    const barFile = rec.origin === 'photo' || rec.origin === 'derived' || rec.origin === 'recolor'
+      ? (S.masters?.bars?.[rec.series === 'A100' ? 'a100' : 'milgard'])
+      : '';
+    if (!barFile || !S.grids) { finish(source); return; }
+    const bar = new Image();
+    bar.onload = () => {
+      const b = document.createElement('canvas');
+      b.width = bar.naturalWidth;
+      b.height = bar.naturalHeight;
+      const bg = b.getContext('2d');
+      bg.drawImage(bar, 0, 0);
+      source.bar = { width: b.width, height: b.height, data: bg.getImageData(0, 0, b.width, b.height).data };
+      finish(source);
+    };
+    bar.onerror = () => finish(source);
+    bar.src = barFile;
   };
   im.onerror = () => finish(null);
   im.src = file;
@@ -651,7 +685,9 @@ export function render(root) {
   function manualPickers(m) {
     if (!m && !S.specs) return [h('p', { class: 'muted' }, 'Loading window drawings…')];
     snap();
-    const series = (m?.series || [{ id: 'V300', name: 'V300' }, { id: 'V400', name: 'V400' }, { id: 'andersen100', name: 'Andersen 100' }]);
+    const series = S.specs
+      ? [{ id: 'V250', name: 'V250' }, { id: 'V300', name: 'V300' }, { id: 'V400', name: 'V400' }, { id: 'A250', name: 'A250' }, { id: 'andersen100', name: 'Andersen 100' }]
+      : (m?.series || [{ id: 'V300', name: 'V300' }, { id: 'V400', name: 'V400' }, { id: 'andersen100', name: 'Andersen 100' }]);
     const chip = (id, on, label, fn, tip) => h('button', {
       type: 'button', class: 'ov-box' + (on ? ' on' : ''), id, title: tip || '',
       'aria-label': tip && tip !== label ? `${label}. ${tip}` : label,
@@ -659,7 +695,7 @@ export function render(root) {
     }, label);
     const go = (fn) => { fn(); snap(); draw(); syncControls(); };
     const types = drawingOn()
-      ? [{ id: 'hslider' }, { id: 'vslider' }, { id: 'picture' }]
+      ? (S.specs.series[specSeriesId(S.series)].styles || []).map((id) => ({ id }))
       : (m ? typesFor(S.series) : []);
     const specColors = drawingOn() ? (S.specs.series[specSeriesId(S.series)].colors) : null;
     const colors = specColors
@@ -674,7 +710,7 @@ export function render(root) {
         id: domId,
         disabled: offered ? undefined : true,
         onclick: () => {
-          if (!offered) { toast('Andersen 100 uses a flush fin, not a Z-bar'); return; }
+          if (!offered) { toast('That frame is not made for this series'); return; }
           go(() => { S.frame = id; S.zbar = id === 'zbar'; S.lineId = ''; });
         },
       }, label);
@@ -700,12 +736,18 @@ export function render(root) {
         chip('ov-grid-colonial', S.grids === 'colonial', 'Colonial', () => go(() => { S.grids = 'colonial'; })),
         chip('ov-grid-prairie', S.grids === 'prairie', 'Prairie', () => go(() => { S.grids = 'prairie'; })),
       ]),
+      h('label', { class: 'check' }, h('input', {
+        type: 'checkbox', id: 'ov-hide-old', checked: S.hideOld !== false ? true : undefined,
+        onchange: (e) => { S.hideOld = e.target.checked; draw(); },
+      }), h('span', {}, 'Hide the old window')),
       h('label', { class: 'field' }, h('span', { class: 'lbl' }, 'Opacity'), h('input', {
         type: 'range', id: 'ov-op', min: '0.15', max: '1', step: '0.01', value: String(S.opacity),
         oninput: (e) => { S.opacity = parseFloat(e.target.value); draw(); },
       })),
       sizeNote ? h('p', { class: 'fine' }, `Frame ${trimNum(S.w)} × ${trimNum(S.h)} in. Glass inset ${trimNum(sizeNote.sight)} in.` + (sizeNote.lip ? ` ${S.frame === 'zbar' ? 'Z-bar' : 'Stucco fin'} adds ${trimNum(sizeNote.lip)} in over the wall.` : '')) : null,
-      drawingOn() ? h('p', { class: 'fine', id: 'ov-note' }, 'Drawn from the manufacturer cross-section. Corners mark the opening.') : (row?.approximate ? h('p', { class: 'ov-note', id: 'ov-note' }, row.note) : h('p', { class: 'fine', id: 'ov-note' }, 'This series still uses the photo library.')),
+      drawingOn() ? h('p', { class: 'fine', id: 'ov-note' }, masterRec()
+        ? (masterRec().candidate ? 'Color is a recolor of a showroom photo. Corners mark the opening.' : 'Scaled from a showroom photo. Corners mark the opening.')
+        : 'This style still uses the older drawing. Corners mark the opening.') : (row?.approximate ? h('p', { class: 'ov-note', id: 'ov-note' }, row.note) : h('p', { class: 'fine', id: 'ov-note' }, 'This series still uses the photo library.')),
     ];
   }
 
@@ -755,9 +797,10 @@ export function render(root) {
   }
 
   layout();
-  Promise.all([loadManifest().catch(() => null), loadSpecs().catch(() => null)]).then(([manifest, specs]) => {
+  Promise.all([loadManifest().catch(() => null), loadSpecs().catch(() => null), loadMasters().catch(() => null)]).then(([manifest, specs, masters]) => {
     if (manifest) S.manifest = manifest;
     if (specs) S.specs = specs;
+    if (masters) S.masters = masters;
     if (!manifest && !specs) {
       mount(controls, [h('h3', {}, 'Window'), h('p', { class: 'warn' }, 'Window drawings could not be loaded. Connect once so they can be saved on this device.')]);
       return;

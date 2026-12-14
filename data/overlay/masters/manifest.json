@@ -1,0 +1,1410 @@
+{
+ "version": 2,
+ "note": "Showroom 9-slice masters. Glass is transparent. origin photo is a real unit, derived is built from one, recolor is a candidate.",
+ "bars": {
+  "a100": "data/overlay/masters/bar-a100.webp",
+  "milgard": "data/overlay/masters/bar-milgard.webp"
+ },
+ "masters": [
+  {
+   "id": "A100_casement_black",
+   "series": "A100",
+   "style": "casement",
+   "color": "black",
+   "file": "data/overlay/masters/A100_casement_black.webp",
+   "candidate": false,
+   "origin": "photo",
+   "widthPx": 447,
+   "heightPx": 1279,
+   "bandIn": 3.375,
+   "includesFin": true,
+   "note": "Noble showroom Andersen 100 casement, black. Outer edge is the frame on the stucco, read as the flush fin.",
+   "framePx": {
+    "left": 60,
+    "right": 60,
+    "top": 60,
+    "bottom": 60
+   },
+   "glassRectsPx": [
+    [
+     60,
+     60,
+     387,
+     1219
+    ]
+   ],
+   "meetingStileXPx": [],
+   "meetingRailYPx": [],
+   "pixelsPerInch": 17.778,
+   "frameMedian": [
+    44,
+    43,
+    54
+   ]
+  },
+  {
+   "id": "A100_picture_black",
+   "series": "A100",
+   "style": "picture",
+   "color": "black",
+   "file": "data/overlay/masters/A100_picture_black.webp",
+   "candidate": false,
+   "origin": "photo",
+   "widthPx": 494,
+   "heightPx": 1278,
+   "bandIn": 3.375,
+   "includesFin": true,
+   "note": "Noble showroom Andersen 100 picture, black, colonial bars. Bars are lifted out so grids can turn off.",
+   "framePx": {
+    "left": 67,
+    "right": 67,
+    "top": 67,
+    "bottom": 67
+   },
+   "glassRectsPx": [
+    [
+     67,
+     67,
+     427,
+     1211
+    ]
+   ],
+   "meetingStileXPx": [],
+   "meetingRailYPx": [],
+   "pixelsPerInch": 19.852,
+   "frameMedian": [
+    55,
+    52,
+    55
+   ]
+  },
+  {
+   "id": "A100_vslider_sandtone",
+   "series": "A100",
+   "style": "vslider",
+   "color": "sandtone",
+   "file": "data/overlay/masters/A100_vslider_sandtone.webp",
+   "candidate": false,
+   "origin": "photo",
+   "widthPx": 538,
+   "heightPx": 1279,
+   "bandIn": 3.375,
+   "includesFin": true,
+   "note": "Noble showroom Andersen 100 single hung, Sandtone. Screen mesh is cleared with the glass.",
+   "framePx": {
+    "left": 34,
+    "right": 34,
+    "top": 34,
+    "bottom": 34
+   },
+   "glassRectsPx": [
+    [
+     34,
+     34,
+     504,
+     632
+    ],
+    [
+     34,
+     685,
+     504,
+     1245
+    ]
+   ],
+   "meetingStileXPx": [],
+   "meetingRailYPx": [
+    [
+     632,
+     685
+    ]
+   ],
+   "pixelsPerInch": 10.074,
+   "frameMedian": [
+    152,
+    138,
+    124
+   ]
+  },
+  {
+   "id": "A100_hslider_black",
+   "series": "A100",
+   "style": "hslider",
+   "color": "black",
+   "file": "data/overlay/masters/A100_hslider_black.webp",
+   "candidate": false,
+   "origin": "photo",
+   "widthPx": 1015,
+   "heightPx": 1279,
+   "bandIn": 3.375,
+   "includesFin": true,
+   "note": "Noble showroom Andersen 100 XO slider, black.",
+   "framePx": {
+    "left": 46,
+    "right": 46,
+    "top": 46,
+    "bottom": 46
+   },
+   "glassRectsPx": [
+    [
+     46,
+     46,
+     485,
+     1233
+    ],
+    [
+     505,
+     46,
+     969,
+     1233
+    ]
+   ],
+   "meetingStileXPx": [
+    [
+     485,
+     505
+    ]
+   ],
+   "meetingRailYPx": [],
+   "pixelsPerInch": 13.63,
+   "frameMedian": [
+    73,
+    73,
+    76
+   ]
+  },
+  {
+   "id": "A250_vslider_bronze-anodized",
+   "series": "A250",
+   "style": "vslider",
+   "color": "bronze-anodized",
+   "file": "data/overlay/masters/A250_vslider_bronze-anodized.webp",
+   "candidate": false,
+   "origin": "photo",
+   "widthPx": 854,
+   "heightPx": 1280,
+   "bandIn": 1.3125,
+   "includesFin": false,
+   "note": "Noble showroom Milgard A250 single hung, bronze anodized.",
+   "framePx": {
+    "left": 27,
+    "right": 27,
+    "top": 27,
+    "bottom": 27
+   },
+   "glassRectsPx": [
+    [
+     27,
+     27,
+     827,
+     631
+    ],
+    [
+     27,
+     656,
+     827,
+     1253
+    ]
+   ],
+   "meetingStileXPx": [],
+   "meetingRailYPx": [
+    [
+     631,
+     656
+    ]
+   ],
+   "pixelsPerInch": 20.571,
+   "frameMedian": [
+    79,
+    70,
+    68
+   ]
+  },
+  {
+   "id": "V250_hslider_black",
+   "series": "V250",
+   "style": "hslider",
+   "color": "black",
+   "file": "data/overlay/masters/V250_hslider_black.webp",
+   "candidate": false,
+   "origin": "photo",
+   "widthPx": 1280,
+   "heightPx": 834,
+   "bandIn": 1.25,
+   "includesFin": false,
+   "note": "Noble showroom Milgard V250 XO slider, black. The partial window above is not this unit.",
+   "framePx": {
+    "left": 64,
+    "right": 50,
+    "top": 51,
+    "bottom": 50
+   },
+   "glassRectsPx": [
+    [
+     64,
+     51,
+     609,
+     784
+    ],
+    [
+     687,
+     51,
+     1230,
+     784
+    ]
+   ],
+   "meetingStileXPx": [
+    [
+     609,
+     687
+    ]
+   ],
+   "meetingRailYPx": [],
+   "pixelsPerInch": 40.4,
+   "frameMedian": [
+    27,
+    30,
+    32
+   ]
+  },
+  {
+   "id": "V300_casement_black",
+   "series": "V300",
+   "style": "casement",
+   "color": "black",
+   "file": "data/overlay/masters/V300_casement_black.webp",
+   "candidate": false,
+   "origin": "photo",
+   "widthPx": 855,
+   "heightPx": 1280,
+   "bandIn": 2.5625,
+   "includesFin": false,
+   "note": "Noble showroom Milgard V300 casement, dark black finish.",
+   "framePx": {
+    "left": 100,
+    "right": 100,
+    "top": 100,
+    "bottom": 100
+   },
+   "glassRectsPx": [
+    [
+     100,
+     100,
+     755,
+     1180
+    ]
+   ],
+   "meetingStileXPx": [],
+   "meetingRailYPx": [],
+   "pixelsPerInch": 39.024,
+   "frameMedian": [
+    98,
+    86,
+    78
+   ]
+  },
+  {
+   "id": "V400_hslider_adobe",
+   "series": "V400",
+   "style": "hslider",
+   "color": "adobe",
+   "file": "data/overlay/masters/V400_hslider_adobe.webp",
+   "candidate": false,
+   "origin": "photo",
+   "widthPx": 1280,
+   "heightPx": 796,
+   "bandIn": 2.875,
+   "includesFin": false,
+   "note": "Noble showroom Milgard V400 XO slider, Adobe, with grids. This frame is the Adobe color sample.",
+   "framePx": {
+    "left": 48,
+    "right": 48,
+    "top": 48,
+    "bottom": 48
+   },
+   "glassRectsPx": [
+    [
+     48,
+     48,
+     590,
+     748
+    ],
+    [
+     603,
+     48,
+     1232,
+     748
+    ]
+   ],
+   "meetingStileXPx": [
+    [
+     590,
+     603
+    ]
+   ],
+   "meetingRailYPx": [],
+   "pixelsPerInch": 16.696,
+   "frameMedian": [
+    189,
+    172,
+    154
+   ]
+  },
+  {
+   "id": "V300_picture_black",
+   "series": "V300",
+   "style": "picture",
+   "color": "black",
+   "file": "data/overlay/masters/V300_picture_black.webp",
+   "candidate": false,
+   "origin": "derived",
+   "widthPx": 855,
+   "heightPx": 1280,
+   "bandIn": 2.5625,
+   "includesFin": false,
+   "note": "Derived from the V300 casement showroom photo. Same frame family, one lite, no operable sash.",
+   "framePx": {
+    "left": 100,
+    "right": 100,
+    "top": 100,
+    "bottom": 100
+   },
+   "glassRectsPx": [
+    [
+     100,
+     100,
+     755,
+     1180
+    ]
+   ],
+   "meetingStileXPx": [],
+   "meetingRailYPx": [],
+   "pixelsPerInch": 39.024,
+   "frameMedian": [
+    98,
+    86,
+    78
+   ]
+  },
+  {
+   "id": "V250_picture_black",
+   "series": "V250",
+   "style": "picture",
+   "color": "black",
+   "file": "data/overlay/masters/V250_picture_black.webp",
+   "candidate": false,
+   "origin": "derived",
+   "widthPx": 1280,
+   "heightPx": 834,
+   "bandIn": 1.25,
+   "includesFin": false,
+   "note": "Derived from the V250 slider showroom photo. Meeting stile removed so it reads as a picture.",
+   "framePx": {
+    "left": 64,
+    "right": 50,
+    "top": 51,
+    "bottom": 50
+   },
+   "glassRectsPx": [
+    [
+     64,
+     51,
+     1230,
+     784
+    ]
+   ],
+   "meetingStileXPx": [],
+   "meetingRailYPx": [],
+   "pixelsPerInch": 40.4,
+   "frameMedian": [
+    27,
+    30,
+    32
+   ]
+  },
+  {
+   "id": "V400_picture_adobe",
+   "series": "V400",
+   "style": "picture",
+   "color": "adobe",
+   "file": "data/overlay/masters/V400_picture_adobe.webp",
+   "candidate": false,
+   "origin": "derived",
+   "widthPx": 1280,
+   "heightPx": 796,
+   "bandIn": 2.875,
+   "includesFin": false,
+   "note": "Derived from the V400 Adobe slider showroom photo. Meeting stile and grids removed; grids draw back on when asked.",
+   "framePx": {
+    "left": 48,
+    "right": 48,
+    "top": 48,
+    "bottom": 48
+   },
+   "glassRectsPx": [
+    [
+     48,
+     48,
+     1232,
+     748
+    ]
+   ],
+   "meetingStileXPx": [],
+   "meetingRailYPx": [],
+   "pixelsPerInch": 16.696,
+   "frameMedian": [
+    221,
+    204,
+    181
+   ]
+  },
+  {
+   "id": "A250_picture_bronze-anodized",
+   "series": "A250",
+   "style": "picture",
+   "color": "bronze-anodized",
+   "file": "data/overlay/masters/A250_picture_bronze-anodized.webp",
+   "candidate": false,
+   "origin": "derived",
+   "widthPx": 854,
+   "heightPx": 1280,
+   "bandIn": 1.3125,
+   "includesFin": false,
+   "note": "Derived from the A250 single-hung showroom photo. Check rail removed so it reads as a picture.",
+   "framePx": {
+    "left": 27,
+    "right": 27,
+    "top": 27,
+    "bottom": 27
+   },
+   "glassRectsPx": [
+    [
+     27,
+     27,
+     827,
+     1253
+    ]
+   ],
+   "meetingStileXPx": [],
+   "meetingRailYPx": [],
+   "pixelsPerInch": 20.571,
+   "frameMedian": [
+    79,
+    70,
+    68
+   ]
+  },
+  {
+   "id": "A100_casement_sandtone",
+   "series": "A100",
+   "style": "casement",
+   "color": "sandtone",
+   "file": "data/overlay/masters/A100_casement_sandtone.webp",
+   "candidate": true,
+   "origin": "recolor",
+   "widthPx": 447,
+   "heightPx": 1279,
+   "bandIn": 3.375,
+   "includesFin": true,
+   "note": "Recolor candidate of the black casement photo toward the Sandtone single-hung frame.",
+   "framePx": {
+    "left": 60,
+    "right": 60,
+    "top": 60,
+    "bottom": 60
+   },
+   "glassRectsPx": [
+    [
+     60,
+     60,
+     387,
+     1219
+    ]
+   ],
+   "meetingStileXPx": [],
+   "meetingRailYPx": [],
+   "pixelsPerInch": 17.778,
+   "frameMedian": [
+    152,
+    138,
+    124
+   ],
+   "recoloredFrom": "A100_casement_black"
+  },
+  {
+   "id": "A100_casement_white",
+   "series": "A100",
+   "style": "casement",
+   "color": "white",
+   "file": "data/overlay/masters/A100_casement_white.webp",
+   "candidate": true,
+   "origin": "recolor",
+   "widthPx": 447,
+   "heightPx": 1279,
+   "bandIn": 3.375,
+   "includesFin": true,
+   "note": "Recolor candidate of the black casement photo toward Andersen white. No white showroom photo.",
+   "framePx": {
+    "left": 60,
+    "right": 60,
+    "top": 60,
+    "bottom": 60
+   },
+   "glassRectsPx": [
+    [
+     60,
+     60,
+     387,
+     1219
+    ]
+   ],
+   "meetingStileXPx": [],
+   "meetingRailYPx": [],
+   "pixelsPerInch": 17.778,
+   "frameMedian": [
+    241,
+    238,
+    229
+   ],
+   "recoloredFrom": "A100_casement_black"
+  },
+  {
+   "id": "A100_picture_sandtone",
+   "series": "A100",
+   "style": "picture",
+   "color": "sandtone",
+   "file": "data/overlay/masters/A100_picture_sandtone.webp",
+   "candidate": true,
+   "origin": "recolor",
+   "widthPx": 494,
+   "heightPx": 1278,
+   "bandIn": 3.375,
+   "includesFin": true,
+   "note": "Recolor candidate of the black picture photo toward Sandtone.",
+   "framePx": {
+    "left": 67,
+    "right": 67,
+    "top": 67,
+    "bottom": 67
+   },
+   "glassRectsPx": [
+    [
+     67,
+     67,
+     427,
+     1211
+    ]
+   ],
+   "meetingStileXPx": [],
+   "meetingRailYPx": [],
+   "pixelsPerInch": 19.852,
+   "frameMedian": [
+    152,
+    138,
+    124
+   ],
+   "recoloredFrom": "A100_picture_black"
+  },
+  {
+   "id": "A100_picture_white",
+   "series": "A100",
+   "style": "picture",
+   "color": "white",
+   "file": "data/overlay/masters/A100_picture_white.webp",
+   "candidate": true,
+   "origin": "recolor",
+   "widthPx": 494,
+   "heightPx": 1278,
+   "bandIn": 3.375,
+   "includesFin": true,
+   "note": "Recolor candidate of the black picture photo toward Andersen white.",
+   "framePx": {
+    "left": 67,
+    "right": 67,
+    "top": 67,
+    "bottom": 67
+   },
+   "glassRectsPx": [
+    [
+     67,
+     67,
+     427,
+     1211
+    ]
+   ],
+   "meetingStileXPx": [],
+   "meetingRailYPx": [],
+   "pixelsPerInch": 19.852,
+   "frameMedian": [
+    241,
+    238,
+    229
+   ],
+   "recoloredFrom": "A100_picture_black"
+  },
+  {
+   "id": "A100_hslider_sandtone",
+   "series": "A100",
+   "style": "hslider",
+   "color": "sandtone",
+   "file": "data/overlay/masters/A100_hslider_sandtone.webp",
+   "candidate": true,
+   "origin": "recolor",
+   "widthPx": 1015,
+   "heightPx": 1279,
+   "bandIn": 3.375,
+   "includesFin": true,
+   "note": "Recolor candidate of the black slider photo toward Sandtone.",
+   "framePx": {
+    "left": 46,
+    "right": 46,
+    "top": 46,
+    "bottom": 46
+   },
+   "glassRectsPx": [
+    [
+     46,
+     46,
+     485,
+     1233
+    ],
+    [
+     505,
+     46,
+     969,
+     1233
+    ]
+   ],
+   "meetingStileXPx": [
+    [
+     485,
+     505
+    ]
+   ],
+   "meetingRailYPx": [],
+   "pixelsPerInch": 13.63,
+   "frameMedian": [
+    152,
+    138,
+    124
+   ],
+   "recoloredFrom": "A100_hslider_black"
+  },
+  {
+   "id": "A100_hslider_white",
+   "series": "A100",
+   "style": "hslider",
+   "color": "white",
+   "file": "data/overlay/masters/A100_hslider_white.webp",
+   "candidate": true,
+   "origin": "recolor",
+   "widthPx": 1015,
+   "heightPx": 1279,
+   "bandIn": 3.375,
+   "includesFin": true,
+   "note": "Recolor candidate of the black slider photo toward Andersen white.",
+   "framePx": {
+    "left": 46,
+    "right": 46,
+    "top": 46,
+    "bottom": 46
+   },
+   "glassRectsPx": [
+    [
+     46,
+     46,
+     485,
+     1233
+    ],
+    [
+     505,
+     46,
+     969,
+     1233
+    ]
+   ],
+   "meetingStileXPx": [
+    [
+     485,
+     505
+    ]
+   ],
+   "meetingRailYPx": [],
+   "pixelsPerInch": 13.63,
+   "frameMedian": [
+    241,
+    238,
+    229
+   ],
+   "recoloredFrom": "A100_hslider_black"
+  },
+  {
+   "id": "A100_vslider_black",
+   "series": "A100",
+   "style": "vslider",
+   "color": "black",
+   "file": "data/overlay/masters/A100_vslider_black.webp",
+   "candidate": true,
+   "origin": "recolor",
+   "widthPx": 538,
+   "heightPx": 1279,
+   "bandIn": 3.375,
+   "includesFin": true,
+   "note": "Recolor candidate of the Sandtone single hung toward the black slider frame.",
+   "framePx": {
+    "left": 34,
+    "right": 34,
+    "top": 34,
+    "bottom": 34
+   },
+   "glassRectsPx": [
+    [
+     34,
+     34,
+     504,
+     632
+    ],
+    [
+     34,
+     685,
+     504,
+     1245
+    ]
+   ],
+   "meetingStileXPx": [],
+   "meetingRailYPx": [
+    [
+     632,
+     685
+    ]
+   ],
+   "pixelsPerInch": 10.074,
+   "frameMedian": [
+    73,
+    73,
+    76
+   ],
+   "recoloredFrom": "A100_vslider_sandtone"
+  },
+  {
+   "id": "A100_vslider_white",
+   "series": "A100",
+   "style": "vslider",
+   "color": "white",
+   "file": "data/overlay/masters/A100_vslider_white.webp",
+   "candidate": true,
+   "origin": "recolor",
+   "widthPx": 538,
+   "heightPx": 1279,
+   "bandIn": 3.375,
+   "includesFin": true,
+   "note": "Recolor candidate of the Sandtone single hung toward Andersen white.",
+   "framePx": {
+    "left": 34,
+    "right": 34,
+    "top": 34,
+    "bottom": 34
+   },
+   "glassRectsPx": [
+    [
+     34,
+     34,
+     504,
+     632
+    ],
+    [
+     34,
+     685,
+     504,
+     1245
+    ]
+   ],
+   "meetingStileXPx": [],
+   "meetingRailYPx": [
+    [
+     632,
+     685
+    ]
+   ],
+   "pixelsPerInch": 10.074,
+   "frameMedian": [
+    241,
+    238,
+    229
+   ],
+   "recoloredFrom": "A100_vslider_sandtone"
+  },
+  {
+   "id": "V300_casement_adobe",
+   "series": "V300",
+   "style": "casement",
+   "color": "adobe",
+   "file": "data/overlay/masters/V300_casement_adobe.webp",
+   "candidate": true,
+   "origin": "recolor",
+   "widthPx": 855,
+   "heightPx": 1280,
+   "bandIn": 2.5625,
+   "includesFin": false,
+   "note": "Recolor candidate of the V300 casement toward the real V400 Adobe frame.",
+   "framePx": {
+    "left": 100,
+    "right": 100,
+    "top": 100,
+    "bottom": 100
+   },
+   "glassRectsPx": [
+    [
+     100,
+     100,
+     755,
+     1180
+    ]
+   ],
+   "meetingStileXPx": [],
+   "meetingRailYPx": [],
+   "pixelsPerInch": 39.024,
+   "frameMedian": [
+    189,
+    172,
+    154
+   ],
+   "recoloredFrom": "V300_casement_black"
+  },
+  {
+   "id": "V300_casement_white",
+   "series": "V300",
+   "style": "casement",
+   "color": "white",
+   "file": "data/overlay/masters/V300_casement_white.webp",
+   "candidate": true,
+   "origin": "recolor",
+   "widthPx": 855,
+   "heightPx": 1280,
+   "bandIn": 2.5625,
+   "includesFin": false,
+   "note": "Recolor candidate of the V300 casement toward vinyl white. No white showroom photo.",
+   "framePx": {
+    "left": 100,
+    "right": 100,
+    "top": 100,
+    "bottom": 100
+   },
+   "glassRectsPx": [
+    [
+     100,
+     100,
+     755,
+     1180
+    ]
+   ],
+   "meetingStileXPx": [],
+   "meetingRailYPx": [],
+   "pixelsPerInch": 39.024,
+   "frameMedian": [
+    244,
+    244,
+    241
+   ],
+   "recoloredFrom": "V300_casement_black"
+  },
+  {
+   "id": "V300_picture_adobe",
+   "series": "V300",
+   "style": "picture",
+   "color": "adobe",
+   "file": "data/overlay/masters/V300_picture_adobe.webp",
+   "candidate": true,
+   "origin": "recolor",
+   "widthPx": 855,
+   "heightPx": 1280,
+   "bandIn": 2.5625,
+   "includesFin": false,
+   "note": "Recolor of the derived V300 picture toward the real V400 Adobe frame.",
+   "framePx": {
+    "left": 100,
+    "right": 100,
+    "top": 100,
+    "bottom": 100
+   },
+   "glassRectsPx": [
+    [
+     100,
+     100,
+     755,
+     1180
+    ]
+   ],
+   "meetingStileXPx": [],
+   "meetingRailYPx": [],
+   "pixelsPerInch": 39.024,
+   "frameMedian": [
+    189,
+    172,
+    154
+   ],
+   "recoloredFrom": "V300_picture_black"
+  },
+  {
+   "id": "V300_picture_white",
+   "series": "V300",
+   "style": "picture",
+   "color": "white",
+   "file": "data/overlay/masters/V300_picture_white.webp",
+   "candidate": true,
+   "origin": "recolor",
+   "widthPx": 855,
+   "heightPx": 1280,
+   "bandIn": 2.5625,
+   "includesFin": false,
+   "note": "Recolor of the derived V300 picture toward vinyl white.",
+   "framePx": {
+    "left": 100,
+    "right": 100,
+    "top": 100,
+    "bottom": 100
+   },
+   "glassRectsPx": [
+    [
+     100,
+     100,
+     755,
+     1180
+    ]
+   ],
+   "meetingStileXPx": [],
+   "meetingRailYPx": [],
+   "pixelsPerInch": 39.024,
+   "frameMedian": [
+    244,
+    244,
+    241
+   ],
+   "recoloredFrom": "V300_picture_black"
+  },
+  {
+   "id": "V400_hslider_black",
+   "series": "V400",
+   "style": "hslider",
+   "color": "black",
+   "file": "data/overlay/masters/V400_hslider_black.webp",
+   "candidate": true,
+   "origin": "recolor",
+   "widthPx": 1280,
+   "heightPx": 796,
+   "bandIn": 2.875,
+   "includesFin": false,
+   "note": "Recolor candidate of the real Adobe slider toward black.",
+   "framePx": {
+    "left": 48,
+    "right": 48,
+    "top": 48,
+    "bottom": 48
+   },
+   "glassRectsPx": [
+    [
+     48,
+     48,
+     590,
+     748
+    ],
+    [
+     603,
+     48,
+     1232,
+     748
+    ]
+   ],
+   "meetingStileXPx": [
+    [
+     590,
+     603
+    ]
+   ],
+   "meetingRailYPx": [],
+   "pixelsPerInch": 16.696,
+   "frameMedian": [
+    73,
+    73,
+    76
+   ],
+   "recoloredFrom": "V400_hslider_adobe"
+  },
+  {
+   "id": "V400_hslider_white",
+   "series": "V400",
+   "style": "hslider",
+   "color": "white",
+   "file": "data/overlay/masters/V400_hslider_white.webp",
+   "candidate": true,
+   "origin": "recolor",
+   "widthPx": 1280,
+   "heightPx": 796,
+   "bandIn": 2.875,
+   "includesFin": false,
+   "note": "Recolor candidate of the real Adobe slider toward vinyl white.",
+   "framePx": {
+    "left": 48,
+    "right": 48,
+    "top": 48,
+    "bottom": 48
+   },
+   "glassRectsPx": [
+    [
+     48,
+     48,
+     590,
+     748
+    ],
+    [
+     603,
+     48,
+     1232,
+     748
+    ]
+   ],
+   "meetingStileXPx": [
+    [
+     590,
+     603
+    ]
+   ],
+   "meetingRailYPx": [],
+   "pixelsPerInch": 16.696,
+   "frameMedian": [
+    244,
+    244,
+    241
+   ],
+   "recoloredFrom": "V400_hslider_adobe"
+  },
+  {
+   "id": "V400_picture_black",
+   "series": "V400",
+   "style": "picture",
+   "color": "black",
+   "file": "data/overlay/masters/V400_picture_black.webp",
+   "candidate": true,
+   "origin": "recolor",
+   "widthPx": 1280,
+   "heightPx": 796,
+   "bandIn": 2.875,
+   "includesFin": false,
+   "note": "Recolor of the derived Adobe picture toward black.",
+   "framePx": {
+    "left": 48,
+    "right": 48,
+    "top": 48,
+    "bottom": 48
+   },
+   "glassRectsPx": [
+    [
+     48,
+     48,
+     1232,
+     748
+    ]
+   ],
+   "meetingStileXPx": [],
+   "meetingRailYPx": [],
+   "pixelsPerInch": 16.696,
+   "frameMedian": [
+    73,
+    73,
+    76
+   ],
+   "recoloredFrom": "V400_picture_adobe"
+  },
+  {
+   "id": "V400_picture_white",
+   "series": "V400",
+   "style": "picture",
+   "color": "white",
+   "file": "data/overlay/masters/V400_picture_white.webp",
+   "candidate": true,
+   "origin": "recolor",
+   "widthPx": 1280,
+   "heightPx": 796,
+   "bandIn": 2.875,
+   "includesFin": false,
+   "note": "Recolor of the derived Adobe picture toward vinyl white.",
+   "framePx": {
+    "left": 48,
+    "right": 48,
+    "top": 48,
+    "bottom": 48
+   },
+   "glassRectsPx": [
+    [
+     48,
+     48,
+     1232,
+     748
+    ]
+   ],
+   "meetingStileXPx": [],
+   "meetingRailYPx": [],
+   "pixelsPerInch": 16.696,
+   "frameMedian": [
+    244,
+    244,
+    241
+   ],
+   "recoloredFrom": "V400_picture_adobe"
+  },
+  {
+   "id": "V250_hslider_adobe",
+   "series": "V250",
+   "style": "hslider",
+   "color": "adobe",
+   "file": "data/overlay/masters/V250_hslider_adobe.webp",
+   "candidate": true,
+   "origin": "recolor",
+   "widthPx": 1280,
+   "heightPx": 834,
+   "bandIn": 1.25,
+   "includesFin": false,
+   "note": "Recolor candidate of the V250 black slider toward the real V400 Adobe frame. V250 calls this color Tan in the 2016 manual.",
+   "framePx": {
+    "left": 64,
+    "right": 50,
+    "top": 51,
+    "bottom": 50
+   },
+   "glassRectsPx": [
+    [
+     64,
+     51,
+     609,
+     784
+    ],
+    [
+     687,
+     51,
+     1230,
+     784
+    ]
+   ],
+   "meetingStileXPx": [
+    [
+     609,
+     687
+    ]
+   ],
+   "meetingRailYPx": [],
+   "pixelsPerInch": 40.4,
+   "frameMedian": [
+    189,
+    172,
+    154
+   ],
+   "recoloredFrom": "V250_hslider_black"
+  },
+  {
+   "id": "V250_hslider_white",
+   "series": "V250",
+   "style": "hslider",
+   "color": "white",
+   "file": "data/overlay/masters/V250_hslider_white.webp",
+   "candidate": true,
+   "origin": "recolor",
+   "widthPx": 1280,
+   "heightPx": 834,
+   "bandIn": 1.25,
+   "includesFin": false,
+   "note": "Recolor candidate of the V250 black slider toward vinyl white.",
+   "framePx": {
+    "left": 64,
+    "right": 50,
+    "top": 51,
+    "bottom": 50
+   },
+   "glassRectsPx": [
+    [
+     64,
+     51,
+     609,
+     784
+    ],
+    [
+     687,
+     51,
+     1230,
+     784
+    ]
+   ],
+   "meetingStileXPx": [
+    [
+     609,
+     687
+    ]
+   ],
+   "meetingRailYPx": [],
+   "pixelsPerInch": 40.4,
+   "frameMedian": [
+    244,
+    244,
+    241
+   ],
+   "recoloredFrom": "V250_hslider_black"
+  },
+  {
+   "id": "V250_picture_adobe",
+   "series": "V250",
+   "style": "picture",
+   "color": "adobe",
+   "file": "data/overlay/masters/V250_picture_adobe.webp",
+   "candidate": true,
+   "origin": "recolor",
+   "widthPx": 1280,
+   "heightPx": 834,
+   "bandIn": 1.25,
+   "includesFin": false,
+   "note": "Recolor of the derived V250 picture toward Adobe.",
+   "framePx": {
+    "left": 64,
+    "right": 50,
+    "top": 51,
+    "bottom": 50
+   },
+   "glassRectsPx": [
+    [
+     64,
+     51,
+     1230,
+     784
+    ]
+   ],
+   "meetingStileXPx": [],
+   "meetingRailYPx": [],
+   "pixelsPerInch": 40.4,
+   "frameMedian": [
+    189,
+    172,
+    154
+   ],
+   "recoloredFrom": "V250_picture_black"
+  },
+  {
+   "id": "V250_picture_white",
+   "series": "V250",
+   "style": "picture",
+   "color": "white",
+   "file": "data/overlay/masters/V250_picture_white.webp",
+   "candidate": true,
+   "origin": "recolor",
+   "widthPx": 1280,
+   "heightPx": 834,
+   "bandIn": 1.25,
+   "includesFin": false,
+   "note": "Recolor of the derived V250 picture toward vinyl white.",
+   "framePx": {
+    "left": 64,
+    "right": 50,
+    "top": 51,
+    "bottom": 50
+   },
+   "glassRectsPx": [
+    [
+     64,
+     51,
+     1230,
+     784
+    ]
+   ],
+   "meetingStileXPx": [],
+   "meetingRailYPx": [],
+   "pixelsPerInch": 40.4,
+   "frameMedian": [
+    244,
+    244,
+    241
+   ],
+   "recoloredFrom": "V250_picture_black"
+  },
+  {
+   "id": "A250_vslider_clear-anodized",
+   "series": "A250",
+   "style": "vslider",
+   "color": "clear-anodized",
+   "file": "data/overlay/masters/A250_vslider_clear-anodized.webp",
+   "candidate": true,
+   "origin": "recolor",
+   "widthPx": 854,
+   "heightPx": 1280,
+   "bandIn": 1.3125,
+   "includesFin": false,
+   "note": "Recolor candidate of the bronze single hung toward a light clear-anodized mill finish. No clear showroom photo.",
+   "framePx": {
+    "left": 27,
+    "right": 27,
+    "top": 27,
+    "bottom": 27
+   },
+   "glassRectsPx": [
+    [
+     27,
+     27,
+     827,
+     631
+    ],
+    [
+     27,
+     656,
+     827,
+     1253
+    ]
+   ],
+   "meetingStileXPx": [],
+   "meetingRailYPx": [
+    [
+     631,
+     656
+    ]
+   ],
+   "pixelsPerInch": 20.571,
+   "frameMedian": [
+    198,
+    200,
+    198
+   ],
+   "recoloredFrom": "A250_vslider_bronze-anodized"
+  },
+  {
+   "id": "A250_picture_clear-anodized",
+   "series": "A250",
+   "style": "picture",
+   "color": "clear-anodized",
+   "file": "data/overlay/masters/A250_picture_clear-anodized.webp",
+   "candidate": true,
+   "origin": "recolor",
+   "widthPx": 854,
+   "heightPx": 1280,
+   "bandIn": 1.3125,
+   "includesFin": false,
+   "note": "Recolor of the derived A250 picture toward clear anodized.",
+   "framePx": {
+    "left": 27,
+    "right": 27,
+    "top": 27,
+    "bottom": 27
+   },
+   "glassRectsPx": [
+    [
+     27,
+     27,
+     827,
+     1253
+    ]
+   ],
+   "meetingStileXPx": [],
+   "meetingRailYPx": [],
+   "pixelsPerInch": 20.571,
+   "frameMedian": [
+    198,
+    200,
+    198
+   ],
+   "recoloredFrom": "A250_picture_bronze-anodized"
+  }
+ ]
+}
