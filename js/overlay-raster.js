@@ -626,7 +626,7 @@ export function renderWindowRaster(specs, opts, source, env = {}) {
 
   const outerX = ox - lipPx;
   const outerY = oy - lipPx;
-  contactShadow(img, outerX, outerY, fw + lipPx * 2, fh + lipPx * 2, 2);
+  if (!mastered) contactShadow(img, outerX, outerY, fw + lipPx * 2, fh + lipPx * 2, 2);
 
   if (!mastered) {
     for (let y = 0; y < pxH; y += 1) {

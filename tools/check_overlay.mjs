@@ -166,8 +166,8 @@ else ok('4-corner homography');
 for (const needle of ['data/overlay-specs.json', 'js/overlay-render.js']) {
   if (!sw.includes(needle)) fail('service worker should precache ' + needle);
 }
-if (!sw.includes('nwd-sales-v90-overlay-drag')) fail('cache should be v90');
-else ok('cache nwd-sales-v90-overlay-drag');
+if (!sw.includes('nwd-sales-v91-overlay-drag')) fail('cache should be v91');
+else ok('cache nwd-sales-v91-overlay-drag');
 const face = visibleFace(specs, 'V300');
 const face4 = visibleFace(specs, 'V400');
 if (Math.abs(face.block - 2.5625) > 0.001) fail('V300 block face should be 2-9/16, got ' + face.block);
@@ -315,6 +315,16 @@ for (const row of masters.masters) {
   if (srcHead && outHead) {
     for (let c = 0; c < 3; c++) if (Math.abs(srcHead[c] - outHead[c]) > 36) tinted = true;
   }
+  const srcTop = opaqueRun(src.data, src.width, src.height, sx, 0, 0, 1);
+  const srcLeft = opaqueRun(src.data, src.width, src.height, 0, Math.floor(src.height * 0.4), 1, 0);
+  if (srcTop > 4 && srcLeft > 4 && left > 4) {
+    const srcRatio = srcTop / srcLeft;
+    const outRatio = top / left;
+    if (Math.abs(outRatio - srcRatio) / srcRatio > 0.15) short.push('head/jamb ' + outRatio.toFixed(2) + ' vs source ' + srcRatio.toFixed(2));
+  }
+  const luma = (rgb) => rgb[0] * 0.2126 + rgb[1] * 0.7152 + rgb[2] * 0.0722;
+  const edge = avg(made.data, made.pxW, xIn, oy, Math.min(2, top), 0, 1);
+  if (edge && outHead && luma(edge) < luma(outHead) * 0.6) short.push('dark top line');
   if (short.length || tinted) {
     fail(row.id + ' frame ' + (short.join(', ') || 'color') + (tinted ? ' tinted' : ''));
     memberFails++;

@@ -173,6 +173,8 @@ def crop(src, dest):
     print(dest, box, c.size)
 crop('/tmp/desert/v400-adobe-grids-full.jpg', '${out}/v400-head-2x.jpg')
 crop('/tmp/desert/v300-adobe-block-full.jpg', '${out}/v300-head-2x.jpg')
+crop('/tmp/desert/a100-sh-sandtone-full.jpg', '${out}/a100-sh-head-2x.jpg')
+crop('/tmp/desert/a100-casement-black-full.jpg', '${out}/a100-case-head-2x.jpg')
 `], { encoding: 'utf8' });
 if (crop.status !== 0) {
   console.error(crop.stderr || crop.stdout);

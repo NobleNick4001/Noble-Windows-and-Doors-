@@ -430,14 +430,30 @@ export function warp(ctx, image, dst, alpha = 1, step = 1, mode = '') {
       let sg;
       let sb;
       if (mode === 'frame') {
-        const nx = Math.max(0, Math.min(sw - 1, Math.round(sx)));
-        const ny = Math.max(0, Math.min(sh - 1, Math.round(sy)));
-        const ni = (ny * sw + nx) * 4;
-        if (sd[ni + 3] < 16) continue;
+        const taps = [
+          [i00, (1 - tx) * (1 - ty)],
+          [i10, tx * (1 - ty)],
+          [i01, (1 - tx) * ty],
+          [i11, tx * ty],
+        ];
+        let wgt = 0;
+        let r = 0;
+        let g = 0;
+        let b = 0;
+        for (let t = 0; t < taps.length; t++) {
+          const i = taps[t][0];
+          const wt = taps[t][1];
+          if (sd[i + 3] < 220) continue;
+          wgt += wt;
+          r += sd[i] * wt;
+          g += sd[i + 1] * wt;
+          b += sd[i + 2] * wt;
+        }
+        if (wgt < 0.45) continue;
         sa = aMul;
-        sr = sd[ni];
-        sg = sd[ni + 1];
-        sb = sd[ni + 2];
+        sr = r / wgt;
+        sg = g / wgt;
+        sb = b / wgt;
       } else {
         sa = ((sd[i00 + 3] * (1 - tx) + sd[i10 + 3] * tx) * (1 - ty) + (sd[i01 + 3] * (1 - tx) + sd[i11 + 3] * tx) * ty) / 255 * aMul;
         if (sa < 0.004) continue;
