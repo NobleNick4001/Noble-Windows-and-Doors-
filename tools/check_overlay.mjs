@@ -1,4 +1,5 @@
 import { readFileSync, statSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { renderWindowRaster, analyzeProduct, visibleFace, layoutWindow, homography, mapPoint, usesDrawing, frameQuad, coverOldFrame, oldFrameVisible, estimateGlassQuads } from '../js/overlay-render.js';
@@ -165,8 +166,8 @@ else ok('4-corner homography');
 for (const needle of ['data/overlay-specs.json', 'js/overlay-render.js']) {
   if (!sw.includes(needle)) fail('service worker should precache ' + needle);
 }
-if (!sw.includes('nwd-sales-v89-overlay-drag')) fail('cache should be v89');
-else ok('cache nwd-sales-v89-overlay-drag');
+if (!sw.includes('nwd-sales-v90-overlay-drag')) fail('cache should be v90');
+else ok('cache nwd-sales-v90-overlay-drag');
 const face = visibleFace(specs, 'V300');
 const face4 = visibleFace(specs, 'V400');
 if (Math.abs(face.block - 2.5625) > 0.001) fail('V300 block face should be 2-9/16, got ' + face.block);
@@ -234,6 +235,92 @@ const leftOk = frameAt(nox + 4, noy + 36) && !frameAt(nox + 12, noy + 36);
 const topOk = frameAt(nox + 24, noy + 4) && !frameAt(nox + 24, noy + 12);
 if (!leftOk || !topOk) fail('at the master size the frame should stay 8px, left ' + leftOk + ' top ' + topOk);
 else ok('master-size frame thickness matches within 2px');
+
+function decodeWebp(file) {
+  const py = [
+    'from PIL import Image',
+    'import sys',
+    'im=Image.open(sys.argv[1]).convert("RGBA")',
+    'w,h=im.size',
+    'sys.stdout.buffer.write(w.to_bytes(4,"little")+h.to_bytes(4,"little")+im.tobytes())',
+  ].join('\n');
+  const out = spawnSync('python3', ['-c', py, file], { maxBuffer: 64 * 1024 * 1024 });
+  if (out.status !== 0) return null;
+  const buf = out.stdout;
+  const width = buf.readUInt32LE(0);
+  const height = buf.readUInt32LE(4);
+  return { width, height, data: new Uint8ClampedArray(buf.buffer, buf.byteOffset + 8, width * height * 4) };
+}
+function opaqueRun(data, w, h, x, y, dx, dy) {
+  let n = 0;
+  while (x >= 0 && y >= 0 && x < w && y < h && n < 500) {
+    if (data[(y * w + x) * 4 + 3] < 200) break;
+    n++;
+    x += dx;
+    y += dy;
+  }
+  return n;
+}
+function guideOf(row) {
+  if (row.framePx && Number(row.pixelsPerInch) > 0 && row.widthPx > 20) return row;
+  const base = masters.masters.find((m) => m.id === row.recoloredFrom);
+  if (!base || !(base.framePx && Number(base.pixelsPerInch) > 0)) return null;
+  return { ...base, ...row, framePx: row.framePx || base.framePx, pixelsPerInch: base.pixelsPerInch, widthPx: base.widthPx, heightPx: base.heightPx, bandIn: row.bandIn || base.bandIn, includesFin: base.includesFin, meetingStileXPx: base.meetingStileXPx, meetingRailYPx: base.meetingRailYPx };
+}
+let memberFails = 0;
+for (const row of masters.masters) {
+  const guide = guideOf(row);
+  if (!guide || guide.framePx.top < 4 || guide.framePx.bottom < 4) continue;
+  const src = decodeWebp(join(root, guide.file || row.file));
+  if (!src) { fail('could not read ' + row.id); memberFails++; continue; }
+  const ppi = guide.pixelsPerInch;
+  const made = renderWindowRaster(specs, {
+    series: guide.series, type: guide.style, color: guide.color, frame: 'block',
+    widthIn: guide.widthPx / ppi, heightIn: guide.heightPx / ppi, ppi,
+  }, { width: src.width, height: src.height, data: src.data, guide }, {});
+  if (!made.members) { fail(row.id + ' did not report member thickness'); memberFails++; continue; }
+  const ox = Math.round(made.pad * made.ppi);
+  const oy = Math.round(made.pad * made.ppi);
+  const fw = Math.round((guide.widthPx / ppi) * made.ppi);
+  const fh = Math.round((guide.heightPx / ppi) * made.ppi);
+  const xIn = Math.min(made.pxW - 2, ox + Math.round(fw * 0.28));
+  const yIn = Math.min(made.pxH - 2, oy + Math.round(fh * 0.32));
+  const top = opaqueRun(made.data, made.pxW, made.pxH, xIn, oy, 0, 1);
+  const bottom = opaqueRun(made.data, made.pxW, made.pxH, xIn, oy + fh - 1, 0, -1);
+  const left = opaqueRun(made.data, made.pxW, made.pxH, ox, yIn, 1, 0);
+  const right = opaqueRun(made.data, made.pxW, made.pxH, ox + fw - 1, yIn, -1, 0);
+  const expect = made.members;
+  const thin = (got, want) => got + 1 < want * 0.9;
+  const short = [];
+  if (thin(top, expect.top)) short.push('head ' + top + '/' + expect.top);
+  if (thin(bottom, expect.bottom)) short.push('sill ' + bottom + '/' + expect.bottom);
+  if (thin(left, expect.left)) short.push('left ' + left + '/' + expect.left);
+  if (thin(right, expect.right)) short.push('right ' + right + '/' + expect.right);
+  const avg = (data, w, x, y, n, dx, dy) => {
+    let r = 0, g = 0, b = 0, k = 0;
+    for (let i = 0; i < n; i++) {
+      const xx = x + dx * i;
+      const yy = y + dy * i;
+      if (xx < 0 || yy < 0) continue;
+      const o = (yy * w + xx) * 4;
+      if (data[o + 3] < 200) break;
+      r += data[o]; g += data[o + 1]; b += data[o + 2]; k++;
+    }
+    return k ? [r / k, g / k, b / k] : null;
+  };
+  const sx = Math.min(src.width - 1, Math.max(0, Math.floor(src.width * 0.28)));
+  const srcHead = avg(src.data, src.width, sx, 0, guide.framePx.top, 0, 1);
+  const outHead = avg(made.data, made.pxW, xIn, oy, top, 0, 1);
+  let tinted = false;
+  if (srcHead && outHead) {
+    for (let c = 0; c < 3; c++) if (Math.abs(srcHead[c] - outHead[c]) > 36) tinted = true;
+  }
+  if (short.length || tinted) {
+    fail(row.id + ' frame ' + (short.join(', ') || 'color') + (tinted ? ' tinted' : ''));
+    memberFails++;
+  }
+}
+if (!memberFails) ok('every master head, sill and jamb keeps at least 90% of its scaled thickness and the head color');
 const gx = Math.round((sliced.pad + 18) * sliced.ppi);
 const gy = Math.round((sliced.pad + 24) * sliced.ppi);
 const gi = (gy * sliced.pxW + gx) * 4;

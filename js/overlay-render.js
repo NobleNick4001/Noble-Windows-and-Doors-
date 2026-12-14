@@ -381,7 +381,7 @@ export function estimateGlassQuads(data, width, height, opening) {
   return [[quadPoint(q, u0, v0), quadPoint(q, u1, v0), quadPoint(q, u1, v1), quadPoint(q, u0, v1)]];
 }
 
-export function warp(ctx, image, dst, alpha = 1, step = 1) {
+export function warp(ctx, image, dst, alpha = 1, step = 1, mode = '') {
   if (!image || !dst || dst.length !== 4) return;
   const sw = image.width;
   const sh = image.height;
@@ -425,12 +425,27 @@ export function warp(ctx, image, dst, alpha = 1, step = 1) {
       const i10 = i00 + 4;
       const i01 = i00 + sw * 4;
       const i11 = i01 + 4;
-      const sa = ((sd[i00 + 3] * (1 - tx) + sd[i10 + 3] * tx) * (1 - ty) + (sd[i01 + 3] * (1 - tx) + sd[i11 + 3] * tx) * ty) / 255 * aMul;
-      if (sa < 0.004) continue;
-      const sample = (c) => (sd[i00 + c] * (1 - tx) + sd[i10 + c] * tx) * (1 - ty) + (sd[i01 + c] * (1 - tx) + sd[i11 + c] * tx) * ty;
-      const sr = sample(0);
-      const sg = sample(1);
-      const sb = sample(2);
+      let sa;
+      let sr;
+      let sg;
+      let sb;
+      if (mode === 'frame') {
+        const nx = Math.max(0, Math.min(sw - 1, Math.round(sx)));
+        const ny = Math.max(0, Math.min(sh - 1, Math.round(sy)));
+        const ni = (ny * sw + nx) * 4;
+        if (sd[ni + 3] < 16) continue;
+        sa = aMul;
+        sr = sd[ni];
+        sg = sd[ni + 1];
+        sb = sd[ni + 2];
+      } else {
+        sa = ((sd[i00 + 3] * (1 - tx) + sd[i10 + 3] * tx) * (1 - ty) + (sd[i01 + 3] * (1 - tx) + sd[i11 + 3] * tx) * ty) / 255 * aMul;
+        if (sa < 0.004) continue;
+        const sample = (c) => (sd[i00 + c] * (1 - tx) + sd[i10 + c] * tx) * (1 - ty) + (sd[i01 + c] * (1 - tx) + sd[i11 + c] * tx) * ty;
+        sr = sample(0);
+        sg = sample(1);
+        sb = sample(2);
+      }
       const yEnd = Math.min(bh, y + s);
       const xEnd = Math.min(bw, x + s);
       for (let yy = y; yy < yEnd; yy++) {

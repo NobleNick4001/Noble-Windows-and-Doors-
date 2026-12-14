@@ -1,7 +1,7 @@
 import { h, toast, estimates, uid, typeName, grilleKind } from '../core.js';
 import {
   renderWindowRaster, productFile, warp, outerQuad, usesDrawing,
-  specSeriesId, frameOffered, layoutWindow,
+  specSeriesId, frameOffered, layoutWindow, homography, mapPoint,
 } from '../overlay-render.js';
 
 const MAXPX = 2000;
@@ -126,6 +126,25 @@ function drawingOn() {
 function masterRec() {
   const id = specSeriesId(S.series);
   return S.masters?.masters?.find((m) => m.series === id && m.style === S.type && m.color === S.color) || null;
+}
+function fullGuide(rec) {
+  if (!rec) return rec;
+  if (rec.framePx && Number(rec.pixelsPerInch) > 0) return rec;
+  const base = S.masters?.masters?.find((m) => m.id === rec.recoloredFrom);
+  if (!base) return rec;
+  return {
+    ...base,
+    ...rec,
+    framePx: rec.framePx || base.framePx,
+    pixelsPerInch: Number(rec.pixelsPerInch) > 0 ? rec.pixelsPerInch : base.pixelsPerInch,
+    meetingStileXPx: rec.meetingStileXPx?.length ? rec.meetingStileXPx : base.meetingStileXPx,
+    meetingRailYPx: rec.meetingRailYPx?.length ? rec.meetingRailYPx : base.meetingRailYPx,
+    glassRectsPx: rec.glassRectsPx?.length ? rec.glassRectsPx : base.glassRectsPx,
+    bandIn: rec.bandIn || base.bandIn,
+    includesFin: rec.includesFin ?? base.includesFin,
+    widthPx: rec.widthPx || base.widthPx,
+    heightPx: rec.heightPx || base.heightPx,
+  };
 }
 function snap() {
   const s = S.specs && S.specs.series[specSeriesId(S.series)];
@@ -263,7 +282,7 @@ function ensureDrawn() {
     c.height = im.naturalHeight;
     const g = c.getContext('2d');
     g.drawImage(im, 0, 0);
-    const source = { width: c.width, height: c.height, data: g.getImageData(0, 0, c.width, c.height).data, guide: rec };
+    const source = { width: c.width, height: c.height, data: g.getImageData(0, 0, c.width, c.height).data, guide: fullGuide(rec) };
     const barFile = rec.origin === 'photo' || rec.origin === 'derived' || rec.origin === 'recolor'
       ? (S.masters?.bars?.[rec.series === 'A100' ? 'a100' : 'milgard'])
       : '';
@@ -573,7 +592,33 @@ export function render(root) {
       mix(mix(d[i00 + 2], d[i10 + 2], tx), mix(d[i01 + 2], d[i11 + 2], tx), ty),
     ];
   }
-  function paintReflection(img) {
+  function glassOpenings(made) {
+    const drawn = made.drawn;
+    const rects = drawn.glassRects || [];
+    const fr = drawn.frameRect;
+    if (!rects.length || !fr) return [];
+    const p = drawn.ppi;
+    const src = [
+      { x: fr.x * p, y: fr.y * p },
+      { x: (fr.x + fr.w) * p, y: fr.y * p },
+      { x: (fr.x + fr.w) * p, y: (fr.y + fr.h) * p },
+      { x: fr.x * p, y: (fr.y + fr.h) * p },
+    ];
+    const H = homography(src, S.corners);
+    if (!H) return [];
+    return rects.map((r) => {
+      const x0 = r.x - 1;
+      const y0 = r.y - 1;
+      const x1 = r.x + r.w + 1;
+      const y1 = r.y + r.h + 1;
+      return {
+        quad: [mapPoint(H, x0, y0), mapPoint(H, x1, y0), mapPoint(H, x1, y1), mapPoint(H, x0, y1)],
+        right: !!r.right,
+        lower: !!r.lower,
+      };
+    });
+  }
+  function paintReflection(img, openings) {
     const q = S.corners;
     const tl = q[0];
     const ux = q[1].x - tl.x;
@@ -582,8 +627,8 @@ export function render(root) {
     const vy = q[3].y - tl.y;
     const ulen2 = ux * ux + uy * uy || 1;
     const vlen2 = vx * vx + vy * vy || 1;
-    const shiftU = S.type === 'hslider' ? 6 / Math.sqrt(ulen2) : 0;
-    const shiftV = S.type === 'vslider' ? 6 / Math.sqrt(vlen2) : 0;
+    const shiftU = 6 / Math.sqrt(ulen2);
+    const shiftV = 6 / Math.sqrt(vlen2);
     const shade = ambientShade(q);
     const tint = [24, 38, 36];
     const k = 0.44;
@@ -593,14 +638,18 @@ export function render(root) {
     for (let y = 0; y < img.height; y++) {
       for (let x = 0; x < w; x++) {
         const i = (y * w + x) * 4;
-        if (d[i + 3] >= 20) continue;
-        if (!inQuad({ x: x + 0.5, y: y + 0.5 }, q)) continue;
+        const pt = { x: x + 0.5, y: y + 0.5 };
+        let hit = null;
+        for (let n = 0; n < openings.length; n++) {
+          if (inQuad(pt, openings[n].quad)) { hit = openings[n]; break; }
+        }
+        if (!hit) continue;
         const px = x + 0.5 - tl.x;
         const py = y + 0.5 - tl.y;
         let u = (px * ux + py * uy) / ulen2;
         let v = (px * vx + py * vy) / vlen2;
-        if (u > 0.5) u += shiftU;
-        if (v > 0.5) v += shiftV;
+        if (hit.right) u += shiftU;
+        if (hit.lower) v += shiftV;
         u = Math.max(0, Math.min(1, u));
         v = Math.max(0, Math.min(1, v));
         let r = tint[0];
@@ -639,10 +688,10 @@ export function render(root) {
       layer.width = g.canvas.width;
       layer.height = g.canvas.height;
       const lg = layer.getContext('2d');
-      warp(lg, made.canvas, outerQuad(S.corners, made.drawn), S.opacity, 1);
       const img = lg.getImageData(0, 0, layer.width, layer.height);
-      paintReflection(img);
+      paintReflection(img, glassOpenings(made));
       lg.putImageData(img, 0, 0);
+      warp(lg, made.canvas, outerQuad(S.corners, made.drawn), S.opacity, 1, 'frame');
       g.drawImage(layer, 0, 0);
       return;
     }

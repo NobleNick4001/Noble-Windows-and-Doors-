@@ -556,12 +556,12 @@ function paintMaster(img, source, box) {
       const lower = j >= 3;
       panes.push({
         x: ox + x0, y: oy + y0, w: x1 - x0, h: y1 - y0,
-        screen: false,
+        right, lower, screen: false,
       });
     }
   }
-  if (!panes.length) panes.push({ x: ox + tL, y: oy + tT, w: Math.max(2, fw - tL - tR), h: Math.max(2, fh - tT - tB) });
-  return panes;
+  if (!panes.length) panes.push({ x: ox + tL, y: oy + tT, w: Math.max(2, fw - tL - tR), h: Math.max(2, fh - tT - tB), right: false, lower: false });
+  return { panes, members: { left: tL, right: tR, top: tT, bottom: tB } };
 }
 
 export function renderWindowRaster(specs, opts, source, env = {}) {
@@ -591,10 +591,13 @@ export function renderWindowRaster(specs, opts, source, env = {}) {
   const hideOld = opts.hideOld === true;
   const face = (source?.guide?.frameMedian && source.guide.frameMedian.length === 3) ? source.guide.frameMedian : base;
   let panes = [];
+  let members = null;
   const mastered = !!(source?.guide && source?.data);
   if (mastered) {
     const useLip = (source.guide.includesFin && (opts.frame === 'block' || opts.frame === 'nailfin')) ? 0 : lipPx;
-    panes = paintMaster(img, source, { ox, oy, fw, fh, ppi, lay, lipPx: useLip, type: opts.type, frame: opts.frame });
+    const painted = paintMaster(img, source, { ox, oy, fw, fh, ppi, lay, lipPx: useLip, type: opts.type, frame: opts.frame });
+    panes = painted.panes;
+    members = painted.members;
   } else {
     if (lipPx > 1) drawLip(img, ox, oy, fw, fh, lipPx, base, balance);
     const g = geom?.glasses || [];
@@ -646,5 +649,7 @@ export function renderWindowRaster(specs, opts, source, env = {}) {
     data,
     layout: lay,
     frameRect: { x: pad + lay.lip, y: pad + lay.lip, w: lay.widthIn, h: lay.heightIn },
+    glassRects: panes,
+    members,
   };
 }

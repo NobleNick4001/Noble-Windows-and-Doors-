@@ -1,10 +1,12 @@
 import { createRequire } from 'node:module';
 import { mkdirSync, writeFileSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
 
 const require = createRequire('/tmp/shots/package.json');
 const puppeteer = require('puppeteer-core');
 const out = '/opt/cursor/artifacts';
 mkdirSync(out, { recursive: true });
+mkdirSync('/tmp/desert', { recursive: true });
 
 // Outer frame of the left window on milgard-v400-tuscany-02.jpg, full photo pixels.
 const OLD = { x0: 73, y0: 478, x1: 568, y1: 960 };
@@ -33,7 +35,7 @@ const browser = await puppeteer.launch({
   args: ['--no-sandbox', '--disable-gpu', '--disable-dev-shm-usage'],
 });
 const page = await browser.newPage();
-await page.setViewport({ width: 390, height: 844, deviceScaleFactor: 3, isMobile: true, hasTouch: true });
+await page.setViewport({ width: 768, height: 1024, deviceScaleFactor: 1, isMobile: true, hasTouch: true });
 await page.goto('http://127.0.0.1:8765/tools/overlay-place.html?v=16', { waitUntil: 'networkidle0' });
 await page.click('#ov-sample');
 await page.waitForFunction(() => Number(document.querySelector('#ov-canvas')?.dataset.fw) > 50, { timeout: 20000 });
@@ -47,8 +49,10 @@ async function click(id) {
   await new Promise((r) => setTimeout(r, 160));
 }
 async function save(name) {
-  const b64 = await page.evaluate(() => document.querySelector('#ov-canvas').toDataURL('image/jpeg', 0.9));
-  writeFileSync(out + '/' + name, Buffer.from(b64.split(',')[1], 'base64'));
+  const b64 = await page.evaluate(() => document.querySelector('#ov-canvas').toDataURL('image/jpeg', 0.92));
+  const buf = Buffer.from(b64.split(',')[1], 'base64');
+  writeFileSync(out + '/' + name, buf);
+  writeFileSync('/tmp/desert/' + name, buf);
 }
 async function show(series, type, color, grids, file) {
   await click('ov-step-3');
@@ -150,3 +154,28 @@ if (bad.length) {
   process.exit(1);
 }
 console.log('frame contains the old frame, overlap', sides.map((k) => k + ' ' + fit[k].toFixed(1) + 'px').join(', '));
+const crop = spawnSync('python3', ['-c', `
+from PIL import Image
+def crop(src, dest):
+    im = Image.open(src).convert('RGB')
+    px = im.load()
+    top = None
+    for y in range(420, 560):
+        r, g, b = px[260, y]
+        if b > r + 12 and b > 70:
+            top = y
+            break
+    if top is None:
+        top = 490
+    box = (30, max(0, top - 80), min(im.width, 640), min(im.height, top + 70))
+    c = im.crop(box).resize(((box[2] - box[0]) * 2, (box[3] - box[1]) * 2), Image.Resampling.LANCZOS)
+    c.save(dest, quality=92)
+    print(dest, box, c.size)
+crop('/tmp/desert/v400-adobe-grids-full.jpg', '${out}/v400-head-2x.jpg')
+crop('/tmp/desert/v300-adobe-block-full.jpg', '${out}/v300-head-2x.jpg')
+`], { encoding: 'utf8' });
+if (crop.status !== 0) {
+  console.error(crop.stderr || crop.stdout);
+  process.exit(1);
+}
+process.stdout.write(crop.stdout || '');
