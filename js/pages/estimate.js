@@ -1,4 +1,4 @@
-import { h, fmt, esc, data, settings, typeName, colorById, brandById, priceWindow, installUnit, addonNames, installLabel, defaultInstall, estimates, totals, summaryLines, stuccoState, windowCount, findPromo, parsePercentDiscount, toast, uid, lineOptionNames, compactWindowLine, windowSections, needsFrameWarning, FRAME_TYPE_WARNING, browserOffline, OFFLINE_MESSAGE, captureView, restoreView, linePriceText, PRICE_PENDING_LABEL, seriesColorIds, sizeLimitText, isIntegralType, FLUSH_FIN_NOTE, isPrehungLine, isAx650Line, isPrlLine, rowAmountText, syncCustomerName, joinCustomerName, lineFeatures } from '../core.js';
+import { h, fmt, esc, data, settings, typeName, colorById, brandById, priceWindow, installUnit, addonNames, installLabel, defaultInstall, estimates, totals, summaryLines, stuccoState, windowCount, findPromo, parsePercentDiscount, toast, uid, lineOptionNames, compactWindowLine, windowSections, needsFrameWarning, FRAME_TYPE_WARNING, browserOffline, OFFLINE_MESSAGE, captureView, restoreView, linePriceText, PRICE_PENDING_LABEL, seriesColorIds, sizeLimitText, isIntegralType, FLUSH_FIN_NOTE, isPrehungLine, isAx650Line, isPrlLine, rowAmountText, syncCustomerName, joinCustomerName, lineFeatures, marginProfile } from '../core.js';
 import { mineTabs } from '../mine-tabs.js';
 import { prehungEstimateRow } from './prehung-ui.js';
 import { prehungSizeText, prehungSummary, migratePrehungEstimate } from '../prehung.js';
@@ -327,6 +327,15 @@ export function render(root) {
   const wrap = h('div', { class: 'page est' });
   const save = () => { estimates.persist(); };
   const rerender = () => render(root);
+  if (!e.status || e.status === 'draft') {
+    let changed = false;
+    for (const l of e.lines) {
+      const before = l.unit;
+      reprice(l);
+      if (l.unit !== before) changed = true;
+    }
+    if (changed) save();
+  }
 
   syncCustomerName(e.customer);
   const signed = e.status === 'signed' || (e.contract?.signatures?.p1a && e.contract?.signatures?.p1b);
@@ -380,7 +389,7 @@ export function render(root) {
       h('div', { class: 'li-main' },
         drawingEl(l, 'line-drawing', { boxW: 168, boxH: 142 }),
         h('div', { class: 'li-text' }, h('b', {}, l.label), h('div', { class: 'muted' }, `${lineDesc(l, 'code')} · ${l.w}" × ${l.h}"`), optNames(l).length ? h('div', { class: 'fine' }, optNames(l).join(' · ')) : null,
-          h('div', { class: 'fine', id: 'li-install-' + l.id }, `Install: ${installLabel(l.install, l)}${/slider install/.test(installLabel(l.install, l)) ? ` · ${fmt(installUnit(l.install, l))}` : ''}`),
+          h('div', { class: 'fine', id: 'li-install-' + l.id }, `Install: ${installLabel(l.install, l)}`),
           needsFrameWarning(l) ? h('div', { class: 'warn frame-warn', id: 'frame-warn-' + l.id }, FRAME_TYPE_WARNING) : null,
           l.sizeError ? h('div', { class: 'warn size-err', id: 'size-err-' + l.id }, l.sizeError) : null,
           addonNames(l.install, l).length ? h('div', { class: 'fine' }, `Add-ons: ${addonNames(l.install, l).join(', ')}`) : null,
@@ -492,6 +501,7 @@ export function render(root) {
   }
   function removePromo() { e.promoCode = ''; promoUi.draft = ''; promoUi.dirty = false; promoUi.error = ''; save(); rerender(); }
   const applied = findPromo(e.promoCode);
+  const floorOn = marginProfile().enforced;
   const promoNote = totals(e).promo?.note;
   const promoError = promoUi.error || (e.promoCode && !applied ? 'That code is not valid.' : '');
   wrap.append(h('div', { class: 'card' }, h('h3', {}, 'Promo code'),
@@ -503,7 +513,9 @@ export function render(root) {
     promoError && h('p', { class: 'warn', id: 'promo-error' }, promoError),
     applied && h('div', { class: 'row between wrap gap', id: 'promo-applied' }, h('span', {}, `${applied.code} · ${applied.label}`), h('button', { type: 'button', class: 'btn sm', id: 'promo-remove', onclick: removePromo }, 'Remove')),
     applied && promoNote && h('p', { class: 'fine', id: 'promo-note' }, promoNote),
-    h('p', { class: 'fine' }, 'Applies to the window price, including glass. Does not apply to installation, add-ons, stucco repair, shipping, or a custom unit entered at the supplier price. The additional discount below is applied after this code. Sales tax is 9.1% of the materials after both.')));
+    h('p', { class: 'fine' }, floorOn
+      ? 'Applies to the window price, including glass. It stops at the lowest price for this quote. It does not apply to installation, add-ons, stucco repair, shipping, or a custom unit entered at the supplier price.'
+      : 'Applies to the window price, including glass. Does not apply to installation, add-ons, stucco repair, shipping, or a custom unit entered at the supplier price. The additional discount below is applied after this code. Sales tax is 9.1% of the materials after both.')));
 
   function showPercentError(message) {
     pctUi.error = message;
@@ -516,7 +528,7 @@ export function render(root) {
   }
   wrap.append(h('div', { class: 'card', id: 'percent-discount-card' },
     h('h3', {}, 'Additional discount'),
-    h('label', { class: 'field' }, h('span', { class: 'lbl' }, 'Percent off materials (0–10%)'),
+    h('label', { class: 'field' }, h('span', { class: 'lbl' }, floorOn ? 'Percent off materials' : 'Percent off materials (0–10%)'),
       h('input', { type: 'text', inputmode: 'decimal', id: 'percent-discount', placeholder: '0', autocomplete: 'off',
         value: pctUi.dirty ? pctUi.draft : (e.percentDiscount ? String(e.percentDiscount) : ''),
         oninput: (ev) => {
@@ -531,7 +543,9 @@ export function render(root) {
           refreshTotals();
         } })),
     pctUi.error && h('p', { class: 'warn', id: 'percent-discount-error' }, pctUi.error),
-    h('p', { class: 'fine' }, 'Taken off windows and doors after the promo code. 0–10% only. Amounts over 10% are not applied. Labor and the $150 shipping charge are not discounted.')));
+    h('p', { class: 'fine' }, floorOn
+      ? 'Taken off windows and doors after the promo code. It stops at the lowest price for this quote. Labor and the $150 shipping charge are not discounted.'
+      : 'Taken off windows and doors after the promo code. 0–10% only. Amounts over 10% are not applied. Labor and the $150 shipping charge are not discounted.')));
 
   // totals
   const tot = h('div', { class: 'card totals', id: 'totals' });
@@ -540,7 +554,7 @@ export function render(root) {
     const idFor = { windows: 't-win', discount: 't-discount', percentDiscount: 't-pdisc', install: 't-inst', shipping: 't-ship', extras: 't-extras', tax: 't-tax' };
     const pay = contractPay(t.total, payPct());
     const materialLabel = e.lines.some(isPrehungLine) ? 'Windows & doors' : 'Windows';
-    tot.replaceChildren(...summaryLines(t).flatMap((row) => [h('div', { class: 'line' + (row.discount ? ' discount' : '') }, h('span', { id: row.id === 'discount' ? 't-discount-lbl' : null }, row.id === 'windows' ? `${materialLabel} (${t.count})` : row.label), h('b', { id: idFor[row.id] }, rowAmountText(row))), row.note ? h('p', { class: 'fine', id: 'install-tbd-note' }, row.note) : null].filter(Boolean)),
+    tot.replaceChildren(...summaryLines(t).flatMap((row) => [h('div', { class: 'line' + (row.discount ? ' discount' : '') }, h('span', { id: row.id === 'discount' ? 't-discount-lbl' : null }, row.id === 'windows' ? `${materialLabel} (${t.count})` : row.label), h('b', { id: idFor[row.id] }, rowAmountText(row))), row.note ? h('p', { class: row.noteId ? 'note' : 'fine', id: row.noteId || 'install-tbd-note' }, row.note) : null].filter(Boolean)),
       h('div', { class: 'line big2' }, h('span', {}, 'Total'), h('b', { id: 't-total' }, fmt(t.total))),
       h('div', { class: 'line' }, h('span', {}, `Deposit (${payPct()}%)`), h('b', { id: 't-deposit' }, fmt(pay.deposit))),
       h('div', { class: 'line' }, h('span', {}, `Final (${100 - payPct()}%)`), h('b', { id: 't-final' }, fmt(pay.balance))));
@@ -646,7 +660,7 @@ function estimateSheet(e) {
   const pct = Number(data.agreement?.depositPct) || 60;
   const pay = contractPay(t.total, pct);
   sheet.append(h('div', { class: 'sh-totals' },
-    ...summaryLines(t, { includeMaterials: false }).flatMap((row) => [h('div', { class: 'line' + (row.discount ? ' discount' : ''), id: shId[row.id] }, h('span', {}, row.label), h('b', {}, rowAmountText(row))), row.note ? h('p', { class: 'fine', id: 'sh-labor-note' }, row.note) : null].filter(Boolean)),
+    ...summaryLines(t, { includeMaterials: false }).flatMap((row) => [h('div', { class: 'line' + (row.discount ? ' discount' : ''), id: shId[row.id] }, h('span', {}, row.label), h('b', {}, rowAmountText(row))), row.note ? h('p', { class: row.noteId ? 'note' : 'fine', id: row.noteId || 'sh-labor-note' }, row.note) : null].filter(Boolean)),
     h('div', { class: 'line big2' }, h('span', {}, 'TOTAL'), h('b', { id: 'sh-total' }, fmt(t.total))),
     h('div', { class: 'line' }, h('span', {}, `Deposit (${pct}%)`), h('b', { id: 'sh-deposit' }, fmt(pay.deposit))),
     h('div', { class: 'line' }, h('span', {}, `Final (${100 - pct}%)`), h('b', { id: 'sh-final' }, fmt(pay.balance)))));

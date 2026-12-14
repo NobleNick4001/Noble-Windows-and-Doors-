@@ -151,7 +151,7 @@ export function render(root) {
     (e.lines || []).length ? h('div', { id: 'agreement-windows' }, h('div', { class: 'ag-lbl' }, (e.lines || []).some(isPrehungLine) ? 'Windows & doors' : 'Windows'), compactWindowList(e.lines, { always: true, id: 'agreement-window-lines' })) : null,
     field('Estimated completion date:', c.completionDate, { id: 'ag-complete', edit: true, type: 'date', oninput: (ev) => { c.completionDate = ev.target.value; save(); } }),
     h('div', { class: 'ag-money', id: 'contract-money' },
-      ...summaryLines(totals(e)).flatMap((row) => [h('div', { class: 'line' + (row.discount ? ' discount' : ''), id: 'contract-' + row.id }, h('span', {}, row.label), h('b', {}, rowAmountText(row))), row.note ? h('p', { class: 'fine', id: 'contract-labor-note' }, row.note) : null].filter(Boolean)),
+      ...summaryLines(totals(e)).flatMap((row) => [h('div', { class: 'line' + (row.discount ? ' discount' : ''), id: 'contract-' + row.id }, h('span', {}, row.label), h('b', {}, rowAmountText(row))), row.note ? h('p', { class: row.noteId ? 'note' : 'fine', id: row.noteId || 'contract-labor-note' }, row.note) : null].filter(Boolean)),
       h('div', { class: 'line' }, h('span', {}, 'Project Total Cost'), h('b', { id: 'contract-total' }, fmt(pay().total))),
       h('div', { class: 'line' }, h('span', {}, a.depositLabel), h('b', { id: 'contract-deposit' }, fmt(pay().deposit))),
       h('div', { class: 'line' }, h('span', {}, a.balanceLabel), h('b', { id: 'contract-balance' }, fmt(pay().balance)))),
