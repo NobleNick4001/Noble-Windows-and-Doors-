@@ -265,7 +265,19 @@ export function render(root) {
   const left = h('div', { class: 'col' });
   left.append(
     h('div', { class: 'card' }, h('h3', {}, 'Series'), h('div', { class: 'chips' }, brand.series.map((s) => h('button', { class: 'chip' + (s.id === calc.series ? ' on' : ''), onclick: () => { calc.series = s.id; persist(); rerender(); } }, s.name)))),
-    h('div', { class: 'card' }, h('h3', {}, series.id === '8900' ? 'Door type' : 'Window type'), h('div', { class: 'tiles' }, typeIds.map((t) => h('button', { class: 'tile' + (t === calc.type ? ' on' : ''), onclick: () => { calc.type = t; persist(); rerender(); } }, icon(t, frameKeyFor(calc.color)), h('span', {}, typeName(t)))))),
+    h('div', { class: 'card' }, h('div', { class: 'lbl' }, series.id === '8900' ? 'Door' : 'Style'), h('div', { class: 'chips', id: 'style-picks' }, typeIds.map((t) => {
+      const code = typeName(t, 'code');
+      const full = typeName(t);
+      const tip = code !== full ? full : '';
+      return h('button', {
+        type: 'button',
+        class: 'chip pick' + (t === calc.type ? ' on' : ''),
+        id: 'pick-style-' + t,
+        title: tip || null,
+        'aria-label': tip ? `${code}, ${tip}` : null,
+        onclick: () => { calc.type = t; persist(); rerender(); },
+      }, code);
+    }))),
     h('div', { class: 'card' }, h('h3', {}, 'Size'),
       h('div', { class: 'room-size' },
         h('label', { class: 'field room-label' }, h('span', { class: 'lbl' }, 'Room / location'), h('input', {
@@ -315,7 +327,7 @@ export function render(root) {
     const verifyEl = document.getElementById('verify-iq');
     if (verifyEl) verifyEl.hidden = !(p && p.verifyIq && !blocked);
     priceBox.replaceChildren();
-    const summary = `${brand.name} ${calc.series} · ${typeName(calc.type)} · ${colorById(calc.color).name}`;
+    const summary = `${brand.name} ${calc.series} · ${typeName(calc.type, 'code')} · ${colorById(calc.color).name}`;
     priceBox.append(h('div', { class: 'eyebrow' }, summary));
     const sizedDraw = parseFloat(calc.w) > 0 && parseFloat(calc.h) > 0;
     if (p && p.combo && !blocked && sizedDraw) {

@@ -109,7 +109,51 @@ export function saveSettings(s) { settings = s; store.set('nwd.settings', s); }
 
 // ---------- pricing ----------
 export const brandById = (id) => data.rates.brands.find((b) => b.id === id);
-export const typeName = (id) => data.rates.types.find((t) => t.id === id)?.name || id;
+// Rep-facing window codes. One map for every builder and the working estimate.
+// Customer presentation, the customer PDF, and customer emails keep typeName().
+// OX is the same 2-lite slider as XO with the vent on the other side. This app
+// stores that style as hslider and labels the choice XO.
+// ARCH+XO is an arch sitting on a slider. ARCH/XO is an arch-top slider.
+const STYLE_CODES = {
+  hslider: 'XO',
+  xox: 'XOX',
+  vslider: 'SH',
+  dshung: 'DSH',
+  twin_vslider: 'DSH',
+  picture: 'PW',
+  casement: 'CS',
+  dcasement: 'DCS',
+  twin_casement: 'DCS',
+  awning: 'AWN',
+  arch_xo: 'ARCH/XO',
+  arch_xox: 'ARCH/XOX',
+  arch_sh: 'ARCH/SH',
+  arch_hr: 'HR/SH',
+  archtop: 'ARCH',
+  arch: 'ARCH',
+  specialty_arch: 'ARCH',
+  arch_over_xo: 'ARCH+XO',
+  arch_over_xox: 'ARCH+XOX',
+  hvb: 'PW/AWN',
+};
+// Shown under the code only when the letters could mean two different units.
+const STYLE_CODE_HINTS = {
+  archtop: 'Equal-leg arch',
+  arch: 'Equal-leg arch',
+  specialty_arch: 'Equal-leg arch',
+  arch_over_xo: 'Arch over XO',
+  arch_over_xox: 'Arch over XOX',
+  arch_hr: 'Half-round',
+  hvb: 'Picture over awning',
+};
+// form omitted: the stored customer name. 'code': the rep abbreviation.
+// 'hint': a short gloss for an ambiguous code, or '' when the code is enough.
+export function typeName(id, form) {
+  const full = data.rates?.types?.find((t) => t.id === id)?.name || id;
+  if (form === 'code') return STYLE_CODES[id] || full;
+  if (form === 'hint') return STYLE_CODE_HINTS[id] || '';
+  return full;
+}
 export const colorById = (id) => data.rates.colors.find((c) => c.id === id);
 export const colorName = (id) => colorById(id)?.name || id;
 
