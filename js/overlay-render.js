@@ -263,6 +263,35 @@ export function coverOldFrame(data, width, height, opening, glasses, face) {
   return { before, after };
 }
 
+export function coverVinylBleed(overlay, photo, width, height, opening, face) {
+  const q = quadOf(opening);
+  if (!q || !overlay || !photo) return;
+  const unit = [{ x: 0, y: 0 }, { x: 1, y: 0 }, { x: 1, y: 1 }, { x: 0, y: 1 }];
+  const H = homography(q, unit);
+  if (!H) return;
+  const rgb = (face && face.length === 3) ? face : [40, 40, 40];
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      const i = (y * width + x) * 4;
+      if (overlay[i + 3] >= 200) continue;
+      const p = { x: x + 0.5, y: y + 0.5 };
+      if (!inQuad(p, q)) continue;
+      const uv = mapPoint(H, p.x, p.y);
+      if (uv.x > 0.16 && uv.x < 0.84 && uv.y > 0.16 && uv.y < 0.84) continue;
+      const r = photo[i];
+      const g = photo[i + 1];
+      const b = photo[i + 2];
+      const lum = (r + g + b) / 3;
+      const chroma = Math.max(r, g, b) - Math.min(r, g, b);
+      if (lum < 215 || chroma > 32) continue;
+      overlay[i] = rgb[0];
+      overlay[i + 1] = rgb[1];
+      overlay[i + 2] = rgb[2];
+      overlay[i + 3] = 255;
+    }
+  }
+}
+
 export function frameFaceFrom(data, width, height) {
   const d = data;
   const bins = [0, 0, 0, 0];
@@ -279,6 +308,18 @@ export function frameFaceFrom(data, width, height) {
   return bins.slice(0, 3).map((v) => Math.round(v / n));
 }
 
+function rgbLum(rgb) {
+  return (rgb[0] + rgb[1] + rgb[2]) / 3;
+}
+
+function rgbChroma(rgb) {
+  return Math.max(rgb[0], rgb[1], rgb[2]) - Math.min(rgb[0], rgb[1], rgb[2]);
+}
+
+function vinylTone(rgb) {
+  return rgbLum(rgb) > 198 && rgbChroma(rgb) < 46;
+}
+
 export function estimateGlassQuads(data, width, height, opening) {
   const q = quadOf(opening);
   if (!q || !data) return [];
@@ -289,37 +330,75 @@ export function estimateGlassQuads(data, width, height, opening) {
     return [data[i], data[i + 1], data[i + 2]];
   };
   const dist = (a, b) => Math.abs(a[0] - b[0]) + Math.abs(a[1] - b[1]) + Math.abs(a[2] - b[2]);
-  const edge = quadPoint(q, 0.015, 0.5);
-  const ref = at(edge.x, edge.y);
-  const like = (u, v) => dist(at(quadPoint(q, u, v).x, quadPoint(q, u, v).y), ref) < 78;
-  const walk = (fixed, axis, dir) => {
+  const ray = (fixed, axis, dir) => {
+    const out = [];
     let t = dir > 0 ? 0 : 1;
-    let seen = 0;
-    for (let n = 0; n < 80; n++) {
+    for (let n = 0; n < 100; n++) {
       const u = axis === 'u' ? t : fixed;
       const v = axis === 'v' ? t : fixed;
-      if (!like(u, v)) {
-        if (seen > 1) return t;
-      } else seen++;
-      t += dir * 0.008;
-      if (t < 0 || t > 1) break;
+      const p = quadPoint(q, u, v);
+      out.push({ t, rgb: at(p.x, p.y) });
+      t += dir * 0.01;
+      if (t < -0.001 || t > 1.001) break;
     }
+    return out;
+  };
+  // The opening edge may sit on stucco. Walk through that lip and the white
+  // frame, and start the glass at the first interior color. A rectangle that
+  // overlaps the wall still hides the old frame instead of treating it as glass.
+  const walk = (fixed, axis, dir) => {
+    const s = ray(fixed, axis, dir);
+    if (s.length < 4) return dir > 0 ? 0.1 : 0.9;
+    const ref = s[Math.min(1, s.length - 1)].rgb;
+    let run = 0;
+    let vinylAt = -1;
+    for (let i = 0; i < Math.min(28, s.length); i++) {
+      if (vinylTone(s[i].rgb)) {
+        run++;
+        if (run >= 2) { vinylAt = i - run + 1; break; }
+      } else run = 0;
+    }
+    const clamp = (t) => {
+      const pad = 0.012;
+      const u = dir > 0 ? t + pad : t - pad;
+      return dir > 0 ? Math.min(0.28, Math.max(0.05, u)) : Math.max(0.72, Math.min(0.95, u));
+    };
+    if (vinylAt >= 0) {
+      const face = s[vinylAt].rgb;
+      let clear = 0;
+      for (let i = vinylAt; i < s.length; i++) {
+        if (vinylTone(s[i].rgb) || dist(s[i].rgb, face) < 55) { clear = 0; continue; }
+        clear++;
+        if (clear >= 2) return clamp(s[Math.max(0, i - 1)].t);
+      }
+    }
+    let i = 0;
+    while (i < s.length && dist(s[i].rgb, ref) < 78) i++;
+    const frameAt = i;
+    if (i < s.length && rgbChroma(s[i].rgb) < 42) {
+      const face = s[i].rgb;
+      while (i < s.length && dist(s[i].rgb, face) < 55) i++;
+      if (i > frameAt + 1) return clamp(s[Math.min(i, s.length - 1)].t);
+    }
+    if (i > 1) return clamp(s[Math.min(i, s.length - 1)].t);
     return dir > 0 ? 0.1 : 0.9;
   };
-  const u0 = Math.min(0.2, Math.max(0.04, walk(0.5, 'u', 1)));
-  const u1 = Math.max(0.8, Math.min(0.96, walk(0.5, 'u', -1)));
-  const v0 = Math.min(0.2, Math.max(0.04, walk(0.5, 'v', 1)));
-  const v1 = Math.max(0.8, Math.min(0.96, walk(0.5, 'v', -1)));
+  const u0 = walk(0.5, 'u', 1);
+  const u1 = walk(0.5, 'u', -1);
+  const v0 = walk(0.5, 'v', 1);
+  const v1 = walk(0.5, 'v', -1);
   let stile = null;
-  let run = null;
-  for (let i = 0; i <= 80; i++) {
-    const u = u0 + (u1 - u0) * (i / 80);
-    const on = like(u, 0.5);
-    if (on && !run) run = [u, u];
-    else if (on && run) run[1] = u;
-    else if (!on && run) {
-      if (run[1] - run[0] > 0.015 && run[0] > u0 + 0.15 && run[1] < u1 - 0.15) stile = run;
-      run = null;
+  let band = null;
+  const span = Math.max(0.02, u1 - u0);
+  for (let i = 0; i <= 100; i++) {
+    const u = u0 + span * (i / 100);
+    const p = quadPoint(q, u, 0.5);
+    const on = vinylTone(at(p.x, p.y));
+    if (on && !band) band = [u, u];
+    else if (on && band) band[1] = u;
+    else if (!on && band) {
+      if (band[1] - band[0] > 0.012 && band[0] > u0 + span * 0.2 && band[1] < u1 - span * 0.2) stile = band;
+      band = null;
     }
   }
   if (stile) {
@@ -442,8 +521,6 @@ export function paintSampleHouse(ctx, w, h) {
   ctx.lineTo(x0 - w * 0.004, y1 + h * 0.012);
   ctx.closePath();
   ctx.fill();
-  ctx.fillStyle = '#9aa7ad';
-  ctx.fillRect(x0 + (x1 - x0) * 0.48, y0, w * 0.012, y1 - y0);
   ctx.fillStyle = '#c4b39a';
   ctx.fillRect(x0 - w * 0.02, y1 + h * 0.018, (x1 - x0) + w * 0.05, h * 0.02);
   ctx.fillStyle = '#5d6b43';

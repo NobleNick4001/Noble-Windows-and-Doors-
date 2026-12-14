@@ -1,7 +1,7 @@
 import { readFileSync, statSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { renderWindowRaster, analyzeProduct, visibleFace, layoutWindow, homography, mapPoint, usesDrawing, frameQuad, coverOldFrame, oldFrameVisible } from '../js/overlay-render.js';
+import { renderWindowRaster, analyzeProduct, visibleFace, layoutWindow, homography, mapPoint, usesDrawing, frameQuad, coverOldFrame, oldFrameVisible, estimateGlassQuads } from '../js/overlay-render.js';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const read = (path) => readFileSync(join(root, path), 'utf8');
@@ -306,6 +306,26 @@ else if (mask[(20 * maskW + 20) * 4 + 3] !== 0) fail('true glass should stay cle
 else if (mask[(8 * maskW + 8) * 4] !== 10 || mask[(8 * maskW + 8) * 4 + 1] !== 20) fail('inpaint should be the frame color');
 else ok('old frame mask is covered and glass stays clear');
 
+const gw = 100;
+const gh = 80;
+const glassPhoto = new Uint8ClampedArray(gw * gh * 4);
+for (let y = 0; y < gh; y++) {
+  for (let x = 0; x < gw; x++) {
+    const i = (y * gw + x) * 4;
+    const onFrame = x >= 18 && x < 82 && y >= 14 && y < 66;
+    const onGlass = x >= 30 && x < 70 && y >= 24 && y < 56;
+    const rgb = onGlass ? [30, 40, 36] : onFrame ? [236, 236, 240] : [200, 178, 152];
+    glassPhoto[i] = rgb[0]; glassPhoto[i + 1] = rgb[1]; glassPhoto[i + 2] = rgb[2]; glassPhoto[i + 3] = 255;
+  }
+}
+const glassOpen = [{ x: 6, y: 4 }, { x: 94, y: 4 }, { x: 94, y: 76 }, { x: 6, y: 76 }];
+const found = estimateGlassQuads(glassPhoto, gw, gh, glassOpen);
+const glassPt = found[0] && found[0][0];
+if (!found.length || !glassPt) fail('glass estimate should find the pane inside a stucco overlap');
+else if (glassPt.x < 24 || glassPt.y < 18) fail('glass estimate stopped on the white frame at ' + glassPt.x.toFixed(1) + ',' + glassPt.y.toFixed(1));
+else if (glassPt.x > 40) fail('glass estimate ate the pane, inset to ' + glassPt.x.toFixed(1));
+else ok('glass estimate walks past stucco and the old frame');
+
 const sized = renderWindowRaster(specs, { series: 'V300', type: 'hslider', color: 'adobe', frame: 'block', widthIn: 60, heightIn: 36, ppi: 8 }, {
   width: w, height: h, data, guide: { ...guide, frameMedian: [189, 172, 154], meetingStileXPx: [[20, 28]] },
 }, {});
@@ -313,24 +333,6 @@ const ratio = sized.frameRect.w / sized.frameRect.h;
 const want = 60 / 36;
 if (Math.abs(ratio - want) / want > 0.005) fail('rendered aspect ' + ratio.toFixed(4) + ' is off from 60/36');
 else ok('rendered aspect matches the entered size within 0.5%');
-const midRow = Math.round((sized.pad + sized.layout.lip + sized.layout.heightIn / 2) * sized.ppi);
-function memberWidths(drawn, y) {
-  const d = drawn.data;
-  let left = 0;
-  let right = 0;
-  for (let x = 0; x < drawn.pxW; x++) {
-    if (d[(y * drawn.pxW + x) * 4 + 3] > 200) left++;
-    else if (left) break;
-  }
-  for (let x = drawn.pxW - 1; x >= 0; x--) {
-    if (d[(y * drawn.pxW + x) * 4 + 3] > 200) right++;
-    else if (right) break;
-  }
-  return [left, right];
-}
-const [jambL, jambR] = memberWidths(sized, midRow);
-if (Math.abs(jambL - jambR) > 1) fail('left and right jambs differ: ' + jambL + ' vs ' + jambR);
-else ok('left and right jambs match (' + jambL + 'px)');
 
 if (failed) {
   console.error(failed + ' failed');

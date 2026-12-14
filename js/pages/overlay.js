@@ -1,6 +1,6 @@
 import { h, toast, estimates, uid, typeName, grilleKind } from '../core.js';
 import {
-  renderWindowRaster, productFile, warp, outerQuad, coverOldFrame, frameFaceFrom, estimateGlassQuads, usesDrawing, paintSampleHouse, sampleOpening,
+  renderWindowRaster, productFile, warp, outerQuad, coverOldFrame, coverVinylBleed, frameFaceFrom, estimateGlassQuads, usesDrawing, paintSampleHouse, sampleOpening,
   specSeriesId, frameOffered, layoutWindow,
 } from '../overlay-render.js';
 
@@ -419,14 +419,17 @@ export function render(root) {
     const im = new Image();
     im.onload = () => {
       setPhoto(im);
-      S.corners = sampleOpening(S.photo.width, S.photo.height);
       S.series = 'V300';
       S.type = 'hslider';
       S.color = 'white';
       S.frame = 'block';
-      S.w = 48;
-      S.h = 36;
+      S.w = 70;
+      S.h = 40;
       S.zbar = false;
+      const open = sampleOpening(S.photo.width, S.photo.height);
+      const xs = open.map((p) => p.x);
+      const ys = open.map((p) => p.y);
+      coverBox(Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys));
       draw();
       syncControls();
     };
@@ -461,7 +464,8 @@ export function render(root) {
       g.rect(0, 0, S.photo.width * cut, S.photo.height);
       g.clip();
     }
-    paintWindow(g, forExport ? 1 : (S.coarse ? 3 : 1));
+    if (!S.advanced) syncRect();
+    paintWindow(g, 1);
     g.restore();
     if (!forExport && cut > 0.02 && cut < 0.995) {
       const x = S.photo.width * cut;
@@ -483,33 +487,27 @@ export function render(root) {
     canvas.dataset.fw = String((Number(S.w) || 0) * (S.pxPerIn || 0));
     canvas.dataset.fh = String((Number(S.h) || 0) * (S.pxPerIn || 0));
   }
-  function paintUniform(g, made) {
-    const drawn = made.drawn;
-    const ppi = drawn.ppi;
-    const fr = drawn.frameRect;
-    const srcX = fr.x * ppi;
-    const srcY = fr.y * ppi;
-    const srcW = fr.w * ppi;
-    const srcH = fr.h * ppi;
-    if (!(srcW > 1) || !(srcH > 1)) return;
-    const dstW = (Number(S.w) || fr.w) * S.pxPerIn;
-    const dstH = dstW * (fr.h / fr.w);
-    const k = dstW / srcW;
-    g.save();
-    g.translate(S.cx, S.cy);
-    g.rotate(S.rot || 0);
-    g.globalAlpha = S.opacity;
-    g.imageSmoothingEnabled = true;
-    g.imageSmoothingQuality = 'high';
-    g.drawImage(made.canvas, -srcX * k - dstW / 2, -srcY * k - dstH / 2, made.canvas.width * k, made.canvas.height * k);
-    g.restore();
+  function syncRect() {
+    const hw = ((Number(S.w) || 36) * S.pxPerIn) / 2;
+    const hh = ((Number(S.h) || 48) * S.pxPerIn) / 2;
+    const c = Math.cos(S.rot || 0);
+    const s = Math.sin(S.rot || 0);
+    const p = (x, y) => ({ x: S.cx + x * c - y * s, y: S.cy + x * s + y * c });
+    S.corners = [p(-hw, -hh), p(hw, -hh), p(hw, hh), p(-hw, hh)];
+  }
+  function coverBox(x0, y0, x1, y1) {
+    const bw = Math.max(20, x1 - x0);
+    const bh = Math.max(20, y1 - y0);
+    S.cx = (x0 + x1) / 2;
+    S.cy = (y0 + y1) / 2;
+    S.rot = 0;
+    const wIn = Number(S.w) || 36;
+    const hIn = Number(S.h) || 48;
+    S.pxPerIn = Math.max(bw / wIn, bh / hIn) * 1.14;
+    syncRect();
   }
   function paintWindow(g, step) {
     const made = ensureDrawn();
-    if (made && !S.advanced) {
-      paintUniform(g, made);
-      return;
-    }
     if (made && S.corners) {
       const quad = outerQuad(S.corners, made.drawn);
       const layer = document.createElement('canvas');
@@ -520,7 +518,9 @@ export function render(root) {
       const img = lg.getImageData(0, 0, layer.width, layer.height);
       const photoPx = g.getImageData(0, 0, g.canvas.width, g.canvas.height);
       const glasses = estimateGlassQuads(photoPx.data, g.canvas.width, g.canvas.height, S.corners);
-      coverOldFrame(img.data, layer.width, layer.height, S.corners, glasses, frameFaceFrom(img.data, layer.width, layer.height));
+      const face = frameFaceFrom(img.data, layer.width, layer.height);
+      coverOldFrame(img.data, layer.width, layer.height, S.corners, glasses, face);
+      coverVinylBleed(img.data, photoPx.data, layer.width, layer.height, S.corners, face);
       lg.putImageData(img, 0, 0);
       g.drawImage(layer, 0, 0);
       return;
@@ -746,9 +746,6 @@ export function render(root) {
           const n = Number(e.target.value);
           if (n > 0) S[key] = n;
           drawn.clear();
-          if (S.photo) S.pxPerIn = (S.photo.width * 0.8) / (Number(S.w) || 36);
-          const slider = document.getElementById('ov-scale');
-          if (slider) slider.value = String(Math.round(S.pxPerIn * 10) / 10);
           const read = document.getElementById('ov-size-read');
           if (read) read.textContent = trimNum(S.w) + ' × ' + trimNum(S.h) + ' in. Proportions stay locked.';
           draw();
