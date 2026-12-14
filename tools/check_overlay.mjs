@@ -1,6 +1,7 @@
 import { readFileSync, statSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { renderWindowRaster, analyzeProduct, visibleFace, layoutWindow, homography, mapPoint, usesDrawing, frameQuad, coverOldFrame, oldFrameVisible } from '../js/overlay-render.js';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const read = (path) => readFileSync(join(root, path), 'utf8');
@@ -107,6 +108,189 @@ else ok('estimate shows overlays');
 const sw = read('sw.js');
 if (!sw.includes('data/overlay/manifest.json') || !sw.includes('manifest?.assets')) fail('service worker should cache overlay files from the manifest');
 else ok('service worker caches the manifest list');
+
+const specs = JSON.parse(read('data/overlay-specs.json'));
+const drawSeries = [
+  ['V300', ['white', 'black', 'adobe']],
+  ['V400', ['white', 'black', 'adobe']],
+  ['A100', ['white', 'black', 'sandtone']],
+];
+const drawTypes = ['hslider', 'vslider', 'picture'];
+const drawFrames = ['block', 'zbar', 'stucco', 'nailfin'];
+let drawn = 0;
+for (const [series, colors] of drawSeries) {
+  for (const type of drawTypes) {
+    for (const color of colors) {
+      if (!usesDrawing(specs, series === 'A100' ? 'andersen100' : series, type, color)) fail('drawing should cover ' + series + ' ' + type + ' ' + color);
+      for (const frame of drawFrames) {
+        if (series === 'A100' && frame === 'zbar') continue;
+        let raster;
+        try {
+          raster = renderWindowRaster(specs, { series, type, color, frame, widthIn: 36, heightIn: 60, grids: 'colonial', ppi: 8 }, null, {});
+        } catch (err) {
+          fail('render threw ' + series + ' ' + type + ' ' + color + ' ' + frame + ' ' + err.message);
+          continue;
+        }
+        if (!raster.data || raster.data.length !== raster.pxW * raster.pxH * 4) fail('bad raster ' + series + ' ' + type + ' ' + color + ' ' + frame);
+        drawn++;
+      }
+    }
+  }
+}
+if (drawn < 18) fail('expected at least the 18 series x style x color drawings, got ' + drawn);
+else ok('rendered ' + drawn + ' series x style x color x frame drawings');
+
+const block = layoutWindow(specs, { series: 'V300', type: 'hslider', frame: 'block', widthIn: 36, heightIn: 48 });
+const zbar = layoutWindow(specs, { series: 'V300', type: 'hslider', frame: 'zbar', widthIn: 36, heightIn: 48 });
+const stucco = layoutWindow(specs, { series: 'V300', type: 'hslider', frame: 'stucco', widthIn: 36, heightIn: 48 });
+if (!(zbar.lip > block.lip && zbar.outerW > block.outerW)) fail('V300 Z-bar should lap outside the block frame');
+else ok('V300 Z-bar lip ' + zbar.lip + ' in');
+if (!(stucco.lip > 0 && stucco.outerW > block.outerW && stucco.outerW !== zbar.outerW)) fail('V300 stucco fin should differ from block and Z-bar');
+else ok('V300 stucco fin lip ' + stucco.lip + ' in');
+const aBlock = layoutWindow(specs, { series: 'A100', type: 'picture', frame: 'block', widthIn: 48, heightIn: 36 });
+const aFin = layoutWindow(specs, { series: 'A100', type: 'picture', frame: 'stucco', widthIn: 48, heightIn: 36 });
+if (!(aFin.lip > 0 && aFin.outerW > aBlock.outerW)) fail('Andersen flush fin should lap outside the insert frame');
+else ok('Andersen flush fin lip ' + aFin.lip + ' in, sightline ' + aFin.sight + ' in');
+if (!page.includes('ov-loupe') || !page.includes('ov-lock') || !page.includes('ov-compare') || !page.includes('pick-frame-stucco')) fail('overlay page missing loupe, lock, compare, or stucco fin');
+else ok('placement loupe, size lock, before/after, and stucco fin are on the page');
+if (/replaceChildren\(\s*[^)]*\bnull\b/.test(page)) fail('null is still passed into replaceChildren');
+else ok('replaceChildren is not handed a null child');
+
+const H = homography([{ x: 0, y: 0 }, { x: 10, y: 0 }, { x: 10, y: 8 }, { x: 0, y: 8 }], [{ x: 1, y: 2 }, { x: 30, y: 0 }, { x: 28, y: 22 }, { x: 2, y: 20 }]);
+const back = mapPoint(H, 10, 8);
+if (!H || Math.hypot(back.x - 28, back.y - 22) > 0.05) fail('homography should map the fourth corner');
+else ok('4-corner homography');
+
+for (const needle of ['data/overlay-specs.json', 'js/overlay-render.js']) {
+  if (!sw.includes(needle)) fail('service worker should precache ' + needle);
+}
+if (!sw.includes('nwd-sales-v88-placed-frames')) fail('cache should be v88');
+else ok('cache nwd-sales-v88-placed-frames');
+const face = visibleFace(specs, 'V300');
+const face4 = visibleFace(specs, 'V400');
+if (Math.abs(face.block - 2.5625) > 0.001) fail('V300 block face should be 2-9/16, got ' + face.block);
+else ok('V300 block visible face ' + face.block + ' in (depth ' + face.depth + ' in)');
+if (Math.abs(face.zbarTotal - 4.0625) > 0.001) fail('V300 Z-bar total visible should be 4-1/16, got ' + face.zbarTotal);
+else ok('V300 Z-bar visible ' + face.zbarLip + ' lip + ' + face.block + ' face = ' + face.zbarTotal);
+if (Math.abs(face4.block - 2.875) > 0.001 || Math.abs(face4.zbarTotal - 5) > 0.001) fail('V400 faces ' + face4.block + ' / ' + face4.zbarTotal);
+else ok('V400 block face ' + face4.block + ' in, Z-bar total ' + face4.zbarTotal + ' in');
+
+const masters = JSON.parse(read('data/overlay/masters/manifest.json'));
+const photos = masters.masters.filter((m) => m.origin === 'photo');
+const need = ['A100_casement_black', 'A100_picture_black', 'A100_vslider_sandtone', 'A100_hslider_black', 'A250_vslider_bronze-anodized', 'V250_hslider_black', 'V300_casement_black', 'V400_hslider_adobe'];
+for (const id of need) {
+  const row = photos.find((m) => m.id === id);
+  if (!row) { fail('showroom master missing ' + id); continue; }
+  const file = join(root, row.file);
+  const head = readFileSync(file).subarray(0, 12);
+  if (head.toString('ascii', 0, 4) !== 'RIFF' || head.toString('ascii', 8, 12) !== 'WEBP') fail(id + ' is not webp');
+}
+if (photos.length >= 8) ok('showroom photos ' + photos.map((m) => m.id).join(', '));
+else fail('expected 8 showroom photos');
+if (!usesDrawing(specs, 'V300', 'casement', 'black')) fail('V300 casement should draw');
+else ok('V300 casement is a drawing style');
+if (!usesDrawing(specs, 'A250', 'vslider', 'bronze-anodized')) fail('A250 single hung should draw');
+else ok('A250 single hung is a drawing style');
+if (!usesDrawing(specs, 'andersen100', 'casement', 'black')) fail('Andersen casement should draw');
+else ok('Andersen 100 casement is a drawing style');
+const v250 = layoutWindow(specs, { series: 'V250', type: 'hslider', frame: 'block', widthIn: 48, heightIn: 36 });
+if (Math.abs(v250.sight - 1.25) > 0.001) fail('V250 sightline should be 1-1/4, got ' + v250.sight);
+else ok('V250 sightline 1-1/4 in');
+const v250z = layoutWindow(specs, { series: 'V250', type: 'hslider', frame: 'zbar', widthIn: 48, heightIn: 36 });
+if (!(v250z.lip > v250.lip)) fail('V250 Z-bar should lap the wall');
+else ok('V250 Z-bar lip ' + v250z.lip + ' in');
+const w = 48;
+const h = 72;
+const data = new Uint8ClampedArray(w * h * 4);
+for (let y = 0; y < h; y++) {
+  for (let x = 0; x < w; x++) {
+    const i = (y * w + x) * 4;
+    const frame = x < 8 || y < 8 || x >= w - 8 || y >= h - 8;
+    data[i] = frame ? 20 : 0;
+    data[i + 1] = frame ? 20 : 0;
+    data[i + 2] = frame ? 20 : 0;
+    data[i + 3] = frame ? 255 : 0;
+  }
+}
+const guide = { framePx: { left: 8, right: 8, top: 8, bottom: 8 }, meetingStileXPx: [], meetingRailYPx: [], bandIn: 2.5625, includesFin: false, frameMedian: [20, 20, 20] };
+const sliced = renderWindowRaster(specs, { series: 'V300', type: 'picture', color: 'black', frame: 'block', widthIn: 36, heightIn: 48, ppi: 6 }, {
+  width: w, height: h, data, guide,
+}, {});
+const fx = Math.round((sliced.pad + 0.2) * sliced.ppi);
+const fy = Math.round((sliced.pad + 0.2) * sliced.ppi);
+const fi = (fy * sliced.pxW + fx) * 4;
+if (sliced.data[fi + 3] < 200) fail('9-slice frame pixel should be opaque');
+else ok('9-slice keeps the master frame');
+const gx = Math.round((sliced.pad + 18) * sliced.ppi);
+const gy = Math.round((sliced.pad + 24) * sliced.ppi);
+const gi = (gy * sliced.pxW + gx) * 4;
+if (sliced.data[gi + 3] > 8) fail('glass should stay transparent by default, alpha ' + sliced.data[gi + 3]);
+else ok('glass is transparent by default');
+const hidden = renderWindowRaster(specs, { series: 'V300', type: 'picture', color: 'black', frame: 'block', widthIn: 36, heightIn: 48, ppi: 6, hideOld: true }, {
+  width: w, height: h, data, guide,
+}, {});
+const hi = (gy * hidden.pxW + gx) * 4;
+const dark = hidden.data[hi + 3];
+if (dark < 25 || dark > 45) fail('glass darken should be about 13%, alpha ' + dark);
+else if (hidden.data[hi] > 2 || hidden.data[hi + 1] > 2 || hidden.data[hi + 2] > 2) fail('glass darken should be a flat black, not a tint');
+else ok('optional glass darken is a flat 13%');
+const gridded = renderWindowRaster(specs, { series: 'V400', type: 'hslider', color: 'adobe', frame: 'block', widthIn: 60, heightIn: 36, ppi: 8, grids: 'colonial' }, {
+  width: w, height: h, data, guide: { ...guide, frameMedian: [189, 172, 154], meetingStileXPx: [[20, 28]] },
+}, {});
+const midY = Math.round((gridded.pad + 10) * gridded.ppi);
+const leftX = Math.round((gridded.pad + 8) * gridded.ppi);
+const centerX = Math.round((gridded.pad + 13) * gridded.ppi);
+const giBar = (midY * gridded.pxW + centerX) * 4;
+const giOpen = (midY * gridded.pxW + leftX) * 4;
+if (gridded.data[giBar + 3] < 200) fail('colonial bar should cross the middle of each sash');
+else if (gridded.data[giOpen + 3] > 8) fail('colonial should be one cross, not a mesh');
+else ok('colonial grid is one cross per sash');
+const zDrawn = renderWindowRaster(specs, { series: 'V250', type: 'hslider', color: 'black', frame: 'zbar', widthIn: 48, heightIn: 36, ppi: 8 }, {
+  width: w, height: h, data, guide: { ...guide, frameMedian: [20, 20, 20] },
+}, {});
+const sDrawn = renderWindowRaster(specs, { series: 'V250', type: 'hslider', color: 'black', frame: 'stucco', widthIn: 48, heightIn: 36, ppi: 8 }, {
+  width: w, height: h, data, guide: { ...guide, frameMedian: [20, 20, 20] },
+}, {});
+function lipPixel(drawn, lipIn) {
+  const ox = Math.round((drawn.pad + lipIn) * drawn.ppi);
+  const oy = Math.round((drawn.pad + drawn.layout.heightIn / 2) * drawn.ppi);
+  const x = ox - 3;
+  const i = (oy * drawn.pxW + x) * 4;
+  return [drawn.data[i], drawn.data[i + 1], drawn.data[i + 2], drawn.data[i + 3]];
+}
+const zLip = lipPixel(zDrawn, zDrawn.layout.lip);
+const sLip = lipPixel(sDrawn, sDrawn.layout.lip);
+if (zDrawn.layout.lip - sDrawn.layout.lip < 0.4) fail('stucco fin should be narrower than the Z-bar');
+else if (zLip[3] < 200 || sLip[3] < 200) fail('lip should be an opaque band');
+else if (Math.max(zLip[0], zLip[1], zLip[2]) > 40 || Math.abs(zLip[0] - zLip[1]) > 8) fail('Z-bar lip should match the frame, got ' + zLip.join(','));
+else ok('Z-bar lip is flat frame color and wider than stucco');
+const demo = JSON.parse(read('data/overlay/demo-corners.json'));
+const demoPage = read('tools/overlay-real.html');
+if (!demoPage.includes('demo-corners.json')) fail('demo should place from the measured corners');
+else ok('demo reads the measured corners');
+for (const [name, photo] of Object.entries(demo.photos)) {
+  const opening = photo.corners.map(([x, y]) => ({ x, y }));
+  const drawn = renderWindowRaster(specs, { series: 'V250', type: 'hslider', color: 'black', frame: 'block', widthIn: 60, heightIn: 36, ppi: 4 }, {
+    width: w, height: h, data, guide,
+  }, {});
+  const quad = frameQuad(opening, drawn);
+  const worst = Math.max(...quad.map((p, i) => Math.hypot(p.x - opening[i].x, p.y - opening[i].y)));
+  if (worst > 2) fail(name + ' projected quad is ' + worst.toFixed(2) + 'px off');
+  else ok(name + ' quad within ' + worst.toFixed(2) + 'px');
+}
+
+const maskW = 40;
+const maskH = 40;
+const mask = new Uint8ClampedArray(maskW * maskH * 4);
+const ring = [{ x: 4, y: 4 }, { x: 36, y: 4 }, { x: 36, y: 36 }, { x: 4, y: 36 }];
+const hole = [{ x: 14, y: 14 }, { x: 26, y: 14 }, { x: 26, y: 26 }, { x: 14, y: 26 }];
+const painted = coverOldFrame(mask, maskW, maskH, ring, [hole], [10, 20, 30]);
+const left = oldFrameVisible(mask, maskW, maskH, ring, [hole]);
+if (left.visible !== 0) fail('old frame inside the opening should be covered, visible ' + left.visible);
+else if (mask[(8 * maskW + 8) * 4 + 3] < 200) fail('frame inpaint should be opaque');
+else if (mask[(20 * maskW + 20) * 4 + 3] !== 0) fail('true glass should stay clear');
+else if (mask[(8 * maskW + 8) * 4] !== 10 || mask[(8 * maskW + 8) * 4 + 1] !== 20) fail('inpaint should be the frame color');
+else ok('old frame mask is covered and glass stays clear');
 
 if (failed) {
   console.error(failed + ' failed');

@@ -1,24 +1,48 @@
-import { h, toast, estimates, uid, typeName } from '../core.js';
+import { h, toast, estimates, uid, typeName, grilleKind } from '../core.js';
+import {
+  renderWindowRaster, productFile, warp, outerQuad, coverOldFrame, frameFaceFrom, estimateGlassQuads, usesDrawing, paintSampleHouse, sampleOpening,
+  specSeriesId, frameOffered, layoutWindow,
+} from '../overlay-render.js';
 
-const MAXPX = 1400;
-const SAVE_MAX = 1400;
+const MAXPX = 2000;
+const SAVE_MAX = 2000;
+const COLOR_FROM = {
+  ww: 'white', bw: 'black', bb: 'black', adobe: 'adobe', bronze: 'bronze',
+  sandtone: 'sandtone', sandtone_sandtone: 'sandtone', white: 'white', black: 'black',
+  'bronze-anodized': 'bronze-anodized', 'clear-anodized': 'clear-anodized',
+};
+const FRAME_IDS = ['block', 'zbar', 'stucco', 'nailfin'];
 const S = {
   photo: null,
   name: 'photo',
   manifest: null,
+  specs: null,
   series: 'V300',
   type: 'hslider',
   color: 'white',
-  frame: '',
+  frame: 'block',
   zbar: false,
   opacity: 1,
   original: false,
+  compare: 1,
+  lock: false,
+  grids: '',
+  hideOld: false,
+  masters: null,
+  w: 36,
+  h: 48,
+  lineId: '',
   corners: null,
   drag: null,
+  selected: 0,
   coarse: false,
+  step: 1,
 };
 const images = new Map();
+const drawn = new Map();
+let redraw = () => {};
 let manifestPromise = null;
+let specsPromise = null;
 
 function loadManifest() {
   if (!manifestPromise) {
@@ -29,127 +53,211 @@ function loadManifest() {
   }
   return manifestPromise;
 }
+function loadMasters() {
+  if (!mastersPromise) {
+    mastersPromise = fetch('data/overlay/masters/manifest.json').then((r) => {
+      if (!r.ok) throw new Error('masters ' + r.status);
+      return r.json();
+    });
+  }
+  return mastersPromise;
+}
+let mastersPromise = null;
+function loadSpecs() {
+  if (!specsPromise) {
+    specsPromise = fetch('data/overlay-specs.json').then((r) => {
+      if (!r.ok) throw new Error('specs ' + r.status);
+      return r.json();
+    });
+  }
+  return specsPromise;
+}
+
+function mount(el, nodes) {
+  const list = [];
+  const walk = (n) => {
+    if (Array.isArray(n)) n.forEach(walk);
+    else if (n != null && n !== false) list.push(n.nodeType ? n : document.createTextNode(String(n)));
+  };
+  walk(nodes);
+  el.replaceChildren(...list);
+}
 
 function frameId(asset) {
   return (asset && asset.frame) || '';
 }
-
 function typesFor(series) {
   const ids = new Set(S.manifest.assets.filter((a) => a.series === series).map((a) => a.type));
   return S.manifest.types.filter((t) => ids.has(t.id));
 }
-
-function framesFor(series, type) {
-  const ids = new Set(S.manifest.assets.filter((a) => a.series === series && a.type === type).map(frameId));
-  const meta = S.manifest.frames || [{ id: '', name: 'Product photo' }];
-  return meta.filter((f) => ids.has(f.id));
-}
-
 function colorsFor(series, type, frame) {
   const ids = new Set(S.manifest.assets.filter((a) => a.series === series && a.type === type && frameId(a) === frame && !a.zbar).map((a) => a.color));
   return S.manifest.colors.filter((c) => ids.has(c.id));
 }
-
-function hasZbar(series, type, color, frame) {
-  return S.manifest.assets.some((a) => a.series === series && a.type === type && a.color === color && frameId(a) === frame && a.zbar);
+function drawingOn() {
+  return !!(S.specs && usesDrawing(S.specs, S.series, S.type, S.color));
 }
-
+function masterRec() {
+  const id = specSeriesId(S.series);
+  return S.masters?.masters?.find((m) => m.series === id && m.style === S.type && m.color === S.color) || null;
+}
 function snap() {
+  if (drawingOn()) {
+    const s = S.specs.series[specSeriesId(S.series)];
+    if (s && !s.colors.includes(S.color)) S.color = s.colors[0];
+    if (s && !s.styles.includes(S.type)) S.type = s.styles[0];
+    if (!frameOffered(S.specs, S.series, S.frame)) S.frame = 'block';
+    S.zbar = S.frame === 'zbar';
+    return;
+  }
+  if (!S.manifest) return;
   const types = typesFor(S.series);
-  if (!types.some((t) => t.id === S.type)) S.type = types[0] ? types[0].id : S.type;
-  const frames = framesFor(S.series, S.type);
-  if (!frames.some((f) => f.id === (S.frame || ''))) S.frame = frames[0] ? frames[0].id : '';
-  const colors = colorsFor(S.series, S.type, S.frame || '');
-  if (!colors.some((c) => c.id === S.color)) S.color = colors[0] ? colors[0].id : S.color;
-  if (!hasZbar(S.series, S.type, S.color, S.frame || '')) S.zbar = false;
+  if (types.length && !types.some((t) => t.id === S.type)) S.type = types[0].id;
+  const colors = colorsFor(S.series, S.type, '');
+  if (colors.length && !colors.some((c) => c.id === S.color)) S.color = colors[0].id;
+  S.zbar = S.frame === 'zbar';
 }
-
 function assetRow() {
   const m = S.manifest;
   if (!m) return null;
-  const frame = S.frame || '';
-  const match = (a, wanted) => a.series === S.series && a.type === S.type && a.color === S.color && frameId(a) === wanted && !!a.zbar === !!S.zbar;
-  return m.assets.find((a) => match(a, frame)) || (frame ? m.assets.find((a) => match(a, '')) : null) || null;
+  const wantZ = S.frame === 'zbar' || S.frame === 'stucco';
+  const frame = S.frame === 'nailfin' ? 'nailfin' : (S.frame === 'block' ? 'block' : '');
+  const match = (a, wanted) => a.series === S.series && a.type === S.type && a.color === S.color && frameId(a) === wanted && !!a.zbar === !!wantZ;
+  return m.assets.find((a) => match(a, frame)) || m.assets.find((a) => match(a, '')) || null;
 }
-
 function windowImage() {
   const row = assetRow();
   if (!row) return null;
   let im = images.get(row.file);
   if (!im) {
     im = new Image();
-    im.onload = () => draw();
+    im.onload = () => redraw();
     im.src = row.file;
     images.set(row.file, im);
   }
   return im;
 }
-
-function prefetch(manifest) {
-  for (const row of manifest.assets || []) {
-    if (images.has(row.file)) continue;
-    const im = new Image();
-    im.src = row.file;
-    images.set(row.file, im);
+function asCanvas(im) {
+  if (!im || im.getContext) return im;
+  if (!im.complete || !im.naturalWidth) return null;
+  const key = im.src;
+  let c = images.get('c:' + key);
+  if (!c) {
+    c = document.createElement('canvas');
+    c.width = im.naturalWidth;
+    c.height = im.naturalHeight;
+    c.getContext('2d').drawImage(im, 0, 0);
+    images.set('c:' + key, c);
   }
+  return c;
 }
-
-function lerp(a, b, t) {
-  return { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t };
+function drawKey() {
+  return [S.series, S.type, S.color, S.frame, S.w, S.h, S.grids, S.hideOld ? 'h' : 's', S.name, drawingOn() ? 'd' : 'p'].join('|');
 }
-function bilerp(c, u, v) {
-  return lerp(lerp(c[0], c[1], u), lerp(c[3], c[2], u), v);
-}
-function affine(src, dst) {
-  const x0 = src[0], y0 = src[1], x1 = src[2], y1 = src[3], x2 = src[4], y2 = src[5];
-  const dx1 = x1 - x0, dy1 = y1 - y0, dx2 = x2 - x0, dy2 = y2 - y0;
-  const den = dx1 * dy2 - dx2 * dy1;
-  if (Math.abs(den) < 1e-4) return null;
-  const ux = dst[1].x - dst[0].x, uy = dst[1].y - dst[0].y;
-  const vx = dst[2].x - dst[0].x, vy = dst[2].y - dst[0].y;
-  const a = (ux * dy2 - vx * dy1) / den;
-  const c = (vx * dx1 - ux * dx2) / den;
-  const b = (uy * dy2 - vy * dy1) / den;
-  const d = (vy * dx1 - uy * dx2) / den;
-  return { a, b, c, d, e: dst[0].x - a * x0 - c * y0, f: dst[0].y - b * x0 - d * y0 };
-}
-function outset(pts) {
-  const cx = (pts[0].x + pts[1].x + pts[2].x) / 3;
-  const cy = (pts[0].y + pts[1].y + pts[2].y) / 3;
-  return pts.map((p) => {
-    const dx = p.x - cx, dy = p.y - cy, len = Math.hypot(dx, dy) || 1;
-    return { x: p.x + (dx / len) * 0.8, y: p.y + (dy / len) * 0.8 };
-  });
-}
-function warp(ctx, image, dst, alpha, n) {
-  if (!image || !image.complete || !image.naturalWidth) return;
-  const w = image.naturalWidth, h = image.naturalHeight;
-  ctx.save();
-  ctx.globalAlpha = alpha;
-  for (let j = 0; j < n; j++) {
-    for (let i = 0; i < n; i++) {
-      const u0 = i / n, u1 = (i + 1) / n, v0 = j / n, v1 = (j + 1) / n;
-      const p00 = bilerp(dst, u0, v0), p10 = bilerp(dst, u1, v0), p11 = bilerp(dst, u1, v1), p01 = bilerp(dst, u0, v1);
-      blit(ctx, image, [u0 * w, v0 * h, u1 * w, v0 * h, u0 * w, v1 * h], [p00, p10, p01]);
-      blit(ctx, image, [u1 * w, v0 * h, u1 * w, v1 * h, u0 * w, v1 * h], [p10, p11, p01]);
+function blurDown(imageData, sw, sh, dw, dh) {
+  const src = imageData.data;
+  const data = new Uint8ClampedArray(dw * dh * 4);
+  for (let y = 0; y < dh; y++) {
+    for (let x = 0; x < dw; x++) {
+      let r = 0, g = 0, b = 0, n = 0;
+      const x0 = Math.floor(x * sw / dw);
+      const y0 = Math.floor(y * sh / dh);
+      const x1 = Math.min(sw, x0 + Math.ceil(sw / dw) + 2);
+      const y1 = Math.min(sh, y0 + Math.ceil(sh / dh) + 2);
+      for (let yy = y0; yy < y1; yy += 2) {
+        for (let xx = x0; xx < x1; xx += 2) {
+          const i = (yy * sw + xx) * 4;
+          r += src[i]; g += src[i + 1]; b += src[i + 2]; n++;
+        }
+      }
+      const o = (y * dw + x) * 4;
+      data[o] = r / (n || 1);
+      data[o + 1] = g / (n || 1);
+      data[o + 2] = b / (n || 1);
+      data[o + 3] = 255;
     }
   }
-  ctx.restore();
+  return { width: dw, height: dh, data };
 }
-function blit(ctx, image, src, dst) {
-  const m = affine(src, dst);
-  if (!m) return;
-  const clip = outset(dst);
-  ctx.save();
-  ctx.beginPath();
-  ctx.moveTo(clip[0].x, clip[0].y);
-  ctx.lineTo(clip[1].x, clip[1].y);
-  ctx.lineTo(clip[2].x, clip[2].y);
-  ctx.closePath();
-  ctx.clip();
-  ctx.transform(m.a, m.b, m.c, m.d, m.e, m.f);
-  ctx.drawImage(image, 0, 0);
-  ctx.restore();
+function envFromPhoto() {
+  if (!S.photo || !S.corners) return {};
+  const photo = S.photo;
+  const g = photo.getContext('2d');
+  const top = Math.min(...S.corners.map((p) => p.y));
+  const left = Math.min(...S.corners.map((p) => p.x));
+  const right = Math.max(...S.corners.map((p) => p.x));
+  const bot = Math.max(...S.corners.map((p) => p.y));
+  const y0 = Math.max(0, Math.floor(top + (bot - top) * 0.08));
+  const y1 = Math.max(y0 + 4, Math.floor(top + (bot - top) * 0.5));
+  const x0 = Math.max(0, Math.floor(left + (right - left) * 0.08));
+  const x1 = Math.min(photo.width, Math.ceil(right - (right - left) * 0.08));
+  let reflect = null;
+  if (y1 > y0 + 2 && x1 > x0 + 2) {
+    reflect = blurDown(g.getImageData(x0, y0, x1 - x0, y1 - y0), x1 - x0, y1 - y0, 72, 40);
+  }
+  const wx = Math.max(0, Math.floor(left) - 28);
+  const wy = Math.min(photo.height - 12, Math.max(0, Math.floor(top) + 12));
+  const wall = g.getImageData(wx, wy, Math.min(18, photo.width - wx), 12);
+  let r = 0, gg = 0, b = 0, n = 0;
+  for (let i = 0; i < wall.data.length; i += 4) {
+    r += wall.data[i]; gg += wall.data[i + 1]; b += wall.data[i + 2]; n++;
+  }
+  n = n || 1;
+  const avg = (r + gg + b) / (3 * n) || 1;
+  const balance = [r / n / avg, gg / n / avg, b / n / avg].map((v) => 1 + (v - 1) * 0.4);
+  return { reflect, balance };
+}
+function ensureDrawn() {
+  if (!drawingOn()) return null;
+  const key = drawKey();
+  const hit = drawn.get(key);
+  if (hit) return hit;
+  if (drawn.get('pend:' + key)) return null;
+  drawn.set('pend:' + key, 1);
+  const finish = (source) => {
+    const made = renderWindowRaster(S.specs, {
+      series: S.series, type: S.type, color: S.color, frame: S.frame,
+      widthIn: S.w, heightIn: S.h, grids: S.grids, hideOld: S.hideOld === true,
+    }, source, envFromPhoto());
+    const c = document.createElement('canvas');
+    c.width = made.pxW;
+    c.height = made.pxH;
+    c.getContext('2d').putImageData(new ImageData(made.data, made.pxW, made.pxH), 0, 0);
+    drawn.set(key, { canvas: c, drawn: made });
+    drawn.delete('pend:' + key);
+    redraw();
+  };
+  const rec = masterRec();
+  const file = rec?.file || productFile(S.series, S.type, S.color);
+  if (!file || !rec) { finish(null); return null; }
+  const im = new Image();
+  im.onload = () => {
+    const c = document.createElement('canvas');
+    c.width = im.naturalWidth;
+    c.height = im.naturalHeight;
+    const g = c.getContext('2d');
+    g.drawImage(im, 0, 0);
+    const source = { width: c.width, height: c.height, data: g.getImageData(0, 0, c.width, c.height).data, guide: rec };
+    const barFile = rec.origin === 'photo' || rec.origin === 'derived' || rec.origin === 'recolor'
+      ? (S.masters?.bars?.[rec.series === 'A100' ? 'a100' : 'milgard'])
+      : '';
+    if (!barFile || !S.grids) { finish(source); return; }
+    const bar = new Image();
+    bar.onload = () => {
+      const b = document.createElement('canvas');
+      b.width = bar.naturalWidth;
+      b.height = bar.naturalHeight;
+      const bg = b.getContext('2d');
+      bg.drawImage(bar, 0, 0);
+      source.bar = { width: b.width, height: b.height, data: bg.getImageData(0, 0, b.width, b.height).data };
+      finish(source);
+    };
+    bar.onerror = () => finish(source);
+    bar.src = barFile;
+  };
+  im.onerror = () => finish(null);
+  im.src = file;
+  return null;
 }
 
 function inQuad(p, q) {
@@ -160,49 +268,111 @@ function inQuad(p, q) {
   }
   return inside;
 }
-
 function defaultCorners(w, h) {
-  return [
-    { x: w * 0.28, y: h * 0.22 },
-    { x: w * 0.72, y: h * 0.22 },
-    { x: w * 0.72, y: h * 0.78 },
-    { x: w * 0.28, y: h * 0.78 },
-  ];
+  const aspect = openingAspect();
+  const bw = w * 0.42;
+  const bh = bw / aspect;
+  const cx = w * 0.5;
+  const cy = h * 0.52;
+  return rectCorners(cx - bw / 2, cy - bh / 2, bw, bh);
 }
-
+function rectCorners(x, y, w, h) {
+  return [{ x, y }, { x: x + w, y }, { x: x + w, y: y + h }, { x, y: y + h }];
+}
+function openingAspect() {
+  const w = Number(S.w) || 36;
+  const h = Number(S.h) || 48;
+  return w / h;
+}
+function fitLocked() {
+  if (!S.photo || !S.corners) return;
+  const xs = S.corners.map((p) => p.x);
+  const ys = S.corners.map((p) => p.y);
+  const cx = (Math.min(...xs) + Math.max(...xs)) / 2;
+  const cy = (Math.min(...ys) + Math.max(...ys)) / 2;
+  let bw = Math.max(...xs) - Math.min(...xs);
+  let bh = Math.max(...ys) - Math.min(...ys);
+  const aspect = openingAspect();
+  if (bw / bh > aspect) bh = bw / aspect;
+  else bw = bh * aspect;
+  S.corners = rectCorners(cx - bw / 2, cy - bh / 2, bw, bh);
+}
 function captionFor(row) {
+  if (drawingOn()) {
+    const s = S.specs.series[specSeriesId(S.series)];
+    const seriesName = s?.customerSeries || S.series;
+    const style = typeName(S.type);
+    const col = S.specs.colors[S.color]?.customer || S.color;
+    const fr = S.specs.frames[S.frame]?.customer || '';
+    return seriesName + ' ' + style + ', ' + col + (fr ? ', ' + fr : '');
+  }
   const m = S.manifest;
+  if (!m) return 'Window overlay';
   const series = m.series.find((s) => s.id === S.series)?.name || S.series;
-  const type = m.types.find((t) => t.id === S.type)?.name || S.type;
+  const type = typeName(S.type);
   const color = m.colors.find((c) => c.id === S.color)?.name || S.color;
   const bits = [series, type, color];
-  const frame = frameId(row);
-  if (frame) {
-    const frameName = (m.frames || []).find((f) => f.id === frame)?.name;
-    if (frameName) bits.push(frameName);
-  }
-  if (S.zbar) bits.push('Z-bar');
   if (row?.approximate) bits.push('approximate');
   return bits.join(' · ');
+}
+function quoteLines() {
+  const e = estimates.current();
+  return (e?.lines || []).filter((l) => {
+    if (!l?.type) return false;
+    const t = String(l.type);
+    return !/door|panel|bifold|multislide|prehung/.test(t);
+  });
+}
+function applyLine(line) {
+  S.lineId = line.id || '';
+  S.series = line.brand === 'andersen' || line.series === '100' ? 'andersen100' : (line.series || S.series);
+  if (['hslider', 'vslider', 'picture'].includes(line.type)) S.type = line.type;
+  if (COLOR_FROM[line.color]) S.color = COLOR_FROM[line.color];
+  const ft = line.install?.frameType || line.frameType || '';
+  if ((S.series === 'andersen100' || line.brand === 'andersen') && ft === 'zbar') S.frame = 'stucco';
+  else if (FRAME_IDS.includes(ft)) S.frame = ft;
+  const w = Number(line.w);
+  const h = Number(line.h);
+  if (w > 0) S.w = w;
+  if (h > 0) S.h = h;
+  S.grids = grilleKind(line) || '';
+  S.lock = true;
+  S.zbar = S.frame === 'zbar';
+  snap();
+  if (S.photo) fitLocked();
 }
 
 export function render(root) {
   const wrap = h('div', { class: 'page ov' });
   const canvas = h('canvas', { id: 'ov-canvas', class: 'ov-canvas' });
   const ctx = canvas.getContext('2d');
-  const stage = h('div', { class: 'ov-stage' }, canvas);
-  const empty = h('div', { class: 'ov-empty' }, h('p', {}, 'Take a photo of the existing window, or choose one from the photo library. Then drag the corners to the opening.'));
+  const loupe = h('canvas', { id: 'ov-loupe', class: 'ov-loupe', width: 168, height: 168 });
+  const loupeCtx = loupe.getContext('2d');
+  const stage = h('div', { class: 'ov-stage', id: 'ov-stage' }, canvas);
+  document.body.append(loupe);
+  const empty = h('div', { class: 'ov-empty', id: 'ov-empty' },
+    h('p', {}, 'Take a photo of the wall, or choose one from the library.'),
+    h('p', { class: 'fine' }, 'Then drag the four corners onto the opening.'));
   const controls = h('div', { class: 'card ov-controls', id: 'ov-controls' });
   const fileIn = h('input', { type: 'file', accept: 'image/*', hidden: true, id: 'ov-file', onchange: (e) => loadFile(e.target.files[0]) });
   const camIn = h('input', { type: 'file', accept: 'image/*', capture: 'environment', hidden: true, id: 'ov-cam', onchange: (e) => loadFile(e.target.files[0]) });
+  const steps = h('div', { class: 'ov-steps', id: 'ov-steps' },
+    stepBtn(1, 'Photo'), stepBtn(2, 'Place'), stepBtn(3, 'Window'));
   const top = h('div', { class: 'row gap wrap' },
-    h('button', { class: 'btn primary', id: 'ov-take', onclick: () => camIn.click() }, 'Take photo'),
-    h('button', { class: 'btn', id: 'ov-choose', onclick: () => fileIn.click() }, 'Choose photo'),
-    h('button', { class: 'btn', id: 'ov-sample', onclick: sample }, 'Use sample photo'),
+    h('button', { class: 'btn primary', id: 'ov-take', type: 'button', onclick: () => camIn.click() }, 'Take photo'),
+    h('button', { class: 'btn', id: 'ov-choose', type: 'button', onclick: () => fileIn.click() }, 'Choose photo'),
+    h('button', { class: 'btn', id: 'ov-sample', type: 'button', onclick: sample }, 'Use sample photo'),
     fileIn, camIn);
-  wrap.append(h('h1', {}, 'Window overlay'), top, h('div', { class: 'two ovtwo' }, h('div', {}, stage, empty), controls));
+  wrap.append(h('h1', {}, 'Window photo'), steps, top, h('div', { class: 'two ovtwo' }, h('div', {}, stage, empty), controls));
   root.replaceChildren(wrap);
+  redraw = () => draw();
 
+  function stepBtn(n, label) {
+    return h('button', {
+      type: 'button', class: 'ov-step' + (S.step === n ? ' on' : ''), id: 'ov-step-' + n,
+      onclick: () => { S.step = n; syncControls(); },
+    }, h('b', {}, String(n)), h('span', {}, label));
+  }
   function loadFile(f) {
     if (!f) return;
     const url = URL.createObjectURL(f);
@@ -220,48 +390,28 @@ export function render(root) {
     c.height = Math.max(1, Math.round(sh * sc));
     c.getContext('2d').drawImage(im, 0, 0, c.width, c.height);
     S.photo = c;
+    drawn.clear();
     S.original = false;
+    S.compare = 1;
     S.corners = defaultCorners(c.width, c.height);
+    S.step = 2;
     layout();
   }
   function sample() {
     const c = document.createElement('canvas');
-    c.width = 1200; c.height = 900;
-    const g = c.getContext('2d');
-    g.fillStyle = '#cbb59a';
-    g.fillRect(0, 0, 1200, 900);
-    for (let i = 0; i < 7000; i++) {
-      g.fillStyle = `rgba(${80 + Math.random() * 50},${60 + Math.random() * 40},${40 + Math.random() * 30},.08)`;
-      g.fillRect(Math.random() * 1200, Math.random() * 900, 3, 2);
-    }
-    g.fillStyle = '#8d7358';
-    g.fillRect(0, 820, 1200, 80);
-    g.fillStyle = '#9a9286';
-    g.fillRect(360, 180, 500, 460);
-    g.fillStyle = '#d9d4cc';
-    g.fillRect(382, 202, 456, 416);
-    g.fillStyle = '#6f8794';
-    g.fillRect(400, 220, 200, 380);
-    g.fillRect(620, 220, 200, 380);
-    g.fillStyle = '#c5bfb6';
-    g.fillRect(392, 400, 216, 10);
-    g.fillRect(612, 400, 216, 10);
-    g.fillStyle = '#b7b1a6';
-    g.fillRect(352, 640, 516, 18);
+    c.width = 1600;
+    c.height = 1100;
+    paintSampleHouse(c.getContext('2d'), c.width, c.height);
     const im = new Image();
     im.onload = () => {
       setPhoto(im);
-      const w = S.photo.width, h = S.photo.height;
-      S.corners = [
-        { x: w * 0.30, y: h * 0.20 },
-        { x: w * 0.718, y: h * 0.188 },
-        { x: w * 0.73, y: h * 0.72 },
-        { x: w * 0.292, y: h * 0.735 },
-      ];
+      S.corners = sampleOpening(S.photo.width, S.photo.height);
       S.series = 'V300';
       S.type = 'hslider';
       S.color = 'white';
-      S.frame = '';
+      S.frame = 'block';
+      S.w = 48;
+      S.h = 36;
       S.zbar = false;
       draw();
       syncControls();
@@ -277,36 +427,83 @@ export function render(root) {
     draw();
     syncControls();
   }
+  function screenScale() {
+    const r = canvas.getBoundingClientRect();
+    return S.photo ? S.photo.width / (r.width || S.photo.width) : 1;
+  }
   function draw(target, forExport = false) {
     if (!S.photo) return;
     const g = target || ctx;
+    g.setTransform(1, 0, 0, 1, 0, 0);
     g.clearRect(0, 0, S.photo.width, S.photo.height);
     g.imageSmoothingEnabled = true;
     g.imageSmoothingQuality = 'high';
     g.drawImage(S.photo, 0, 0);
     if (S.original || !S.corners) return;
-    const im = windowImage();
-    const n = forExport ? 22 : (S.coarse ? 8 : 16);
-    warp(g, im, S.corners, S.opacity, n);
-    if (!forExport) drawHandles(g);
+    const cut = forExport ? 1 : S.compare;
+    g.save();
+    if (!forExport && cut < 0.995) {
+      g.beginPath();
+      g.rect(0, 0, S.photo.width * cut, S.photo.height);
+      g.clip();
+    }
+    paintWindow(g, forExport ? 1 : (S.coarse ? 3 : 1));
+    g.restore();
+    if (!forExport && cut > 0.02 && cut < 0.995) {
+      const x = S.photo.width * cut;
+      g.save();
+      g.strokeStyle = '#fff';
+      g.lineWidth = Math.max(3, S.photo.width / 280);
+      g.beginPath();
+      g.moveTo(x, 0);
+      g.lineTo(x, S.photo.height);
+      g.stroke();
+      g.strokeStyle = '#f15a22';
+      g.lineWidth = Math.max(1.5, S.photo.width / 500);
+      g.stroke();
+      g.restore();
+    }
+    if (!forExport && cut > 0.9) drawHandles(g);
+  }
+  function paintWindow(g, step) {
+    const made = ensureDrawn();
+    if (made) {
+      const quad = outerQuad(S.corners, made.drawn);
+      const layer = document.createElement('canvas');
+      layer.width = g.canvas.width;
+      layer.height = g.canvas.height;
+      const lg = layer.getContext('2d');
+      warp(lg, made.canvas, quad, S.opacity, step);
+      const img = lg.getImageData(0, 0, layer.width, layer.height);
+      const photoPx = g.getImageData(0, 0, g.canvas.width, g.canvas.height);
+      const glasses = estimateGlassQuads(photoPx.data, g.canvas.width, g.canvas.height, S.corners);
+      coverOldFrame(img.data, layer.width, layer.height, S.corners, glasses, frameFaceFrom(img.data, layer.width, layer.height));
+      lg.putImageData(img, 0, 0);
+      g.drawImage(layer, 0, 0);
+      return;
+    }
+    if (drawingOn()) return;
+    const im = asCanvas(windowImage());
+    if (im) warp(g, im, S.corners, S.opacity, step);
   }
   function drawHandles(g) {
     const q = S.corners;
     if (!q) return;
-    const lw = Math.max(2, S.photo.width / 420);
+    const sc = screenScale();
+    const lw = Math.max(2, 3 * sc);
+    const r = Math.max(14, 22 * sc);
     g.save();
-    g.strokeStyle = '#f28c28';
+    g.strokeStyle = '#f15a22';
     g.lineWidth = lw;
     g.beginPath();
     g.moveTo(q[0].x, q[0].y);
     for (let i = 1; i < 4; i++) g.lineTo(q[i].x, q[i].y);
     g.closePath();
     g.stroke();
-    const r = Math.max(12, S.photo.width / 70);
-    q.forEach((p) => {
+    q.forEach((p, i) => {
       g.beginPath();
-      g.fillStyle = '#f28c28';
-      g.arc(p.x, p.y, r, 0, Math.PI * 2);
+      g.fillStyle = i === S.selected ? '#0e4c92' : '#f15a22';
+      g.arc(p.x, p.y, i === S.selected ? r * 1.15 : r, 0, Math.PI * 2);
       g.fill();
       g.lineWidth = lw;
       g.strokeStyle = '#fff';
@@ -314,13 +511,39 @@ export function render(root) {
     });
     g.restore();
   }
+  function paintLoupe(clientX, clientY, p) {
+    const L = 168;
+    const zoom = 2.8;
+    loupe.style.display = 'block';
+    const x = Math.min(window.innerWidth - L - 8, Math.max(8, clientX - L / 2));
+    const y = Math.max(8, clientY - L - 36);
+    loupe.style.left = x + 'px';
+    loupe.style.top = y + 'px';
+    loupeCtx.clearRect(0, 0, L, L);
+    loupeCtx.save();
+    loupeCtx.beginPath();
+    loupeCtx.arc(L / 2, L / 2, L / 2 - 2, 0, Math.PI * 2);
+    loupeCtx.clip();
+    const sw = L / zoom;
+    loupeCtx.drawImage(S.photo, p.x - sw / 2, p.y - sw / 2, sw, sw, 0, 0, L, L);
+    loupeCtx.strokeStyle = '#f15a22';
+    loupeCtx.lineWidth = 2;
+    loupeCtx.beginPath();
+    loupeCtx.moveTo(L / 2, 18);
+    loupeCtx.lineTo(L / 2, L - 18);
+    loupeCtx.moveTo(18, L / 2);
+    loupeCtx.lineTo(L - 18, L / 2);
+    loupeCtx.stroke();
+    loupeCtx.restore();
+  }
+  function hideLoupe() { loupe.style.display = 'none'; }
 
   const toCanvas = (e) => {
     const r = canvas.getBoundingClientRect();
     return { x: (e.clientX - r.left) * canvas.width / r.width, y: (e.clientY - r.top) * canvas.height / r.height };
   };
   function hitCorner(p) {
-    const r = Math.max(22, S.photo.width / 42);
+    const r = Math.max(28, 36 * screenScale());
     let best = -1, bestD = r * r;
     S.corners.forEach((c, i) => {
       const d = (c.x - p.x) ** 2 + (c.y - p.y) ** 2;
@@ -328,13 +551,39 @@ export function render(root) {
     });
     return best;
   }
+  function clampCorner(p) {
+    const m = 4;
+    return {
+      x: Math.min(S.photo.width - m, Math.max(m, p.x)),
+      y: Math.min(S.photo.height - m, Math.max(m, p.y)),
+    };
+  }
+  function moveLocked(index, p) {
+    const anchor = S.corners[(index + 2) % 4];
+    const aspect = openingAspect();
+    const dx = p.x - anchor.x;
+    const dy = p.y - anchor.y;
+    let bw = Math.abs(dx);
+    let bh = Math.abs(dy);
+    if (bw < 20) bw = 20;
+    if (bh < 20) bh = 20;
+    if (bw / bh > aspect) bh = bw / aspect;
+    else bw = bh * aspect;
+    const left = dx >= 0 ? anchor.x : anchor.x - bw;
+    const top = dy >= 0 ? anchor.y : anchor.y - bh;
+    S.corners = rectCorners(left, top, bw, bh).map(clampCorner);
+    S.selected = index;
+  }
   canvas.addEventListener('pointerdown', (e) => {
-    if (!S.photo || S.original || !S.corners) return;
+    if (!S.photo || S.original || !S.corners || S.compare < 0.9) return;
     canvas.setPointerCapture(e.pointerId);
     const p = toCanvas(e);
     const corner = hitCorner(p);
-    if (corner >= 0) S.drag = { mode: 'corner', index: corner, pointer: e.pointerId };
-    else if (inQuad(p, S.corners)) S.drag = { mode: 'move', pointer: e.pointerId, x: p.x, y: p.y, corners: S.corners.map((c) => ({ ...c })) };
+    if (corner >= 0) {
+      S.selected = corner;
+      S.drag = { mode: 'corner', index: corner, pointer: e.pointerId };
+      paintLoupe(e.clientX, e.clientY, S.corners[corner]);
+    } else if (inQuad(p, S.corners)) S.drag = { mode: 'move', pointer: e.pointerId, x: p.x, y: p.y, corners: S.corners.map((c) => ({ ...c })) };
     else S.drag = null;
     S.coarse = !!S.drag;
     draw();
@@ -343,14 +592,13 @@ export function render(root) {
     if (!S.drag || S.drag.pointer !== e.pointerId) return;
     const p = toCanvas(e);
     if (S.drag.mode === 'corner') {
-      const margin = 4;
-      S.corners[S.drag.index] = {
-        x: Math.min(S.photo.width - margin, Math.max(margin, p.x)),
-        y: Math.min(S.photo.height - margin, Math.max(margin, p.y)),
-      };
+      if (S.lock) moveLocked(S.drag.index, p);
+      else S.corners[S.drag.index] = clampCorner(p);
+      S.selected = S.drag.index;
+      paintLoupe(e.clientX, e.clientY, S.corners[S.selected]);
     } else {
       const dx = p.x - S.drag.x, dy = p.y - S.drag.y;
-      S.corners = S.drag.corners.map((c) => ({ x: c.x + dx, y: c.y + dy }));
+      S.corners = S.drag.corners.map((c) => clampCorner({ x: c.x + dx, y: c.y + dy }));
     }
     draw();
   });
@@ -358,64 +606,169 @@ export function render(root) {
     if (!S.drag || S.drag.pointer !== e.pointerId) return;
     S.drag = null;
     S.coarse = false;
+    hideLoupe();
+    const names = ['Top left', 'Top right', 'Bottom right', 'Bottom left'];
+    const label = document.getElementById('ov-corner-name');
+    if (label) label.textContent = 'Selected corner: ' + names[S.selected || 0];
     draw();
   };
   canvas.addEventListener('pointerup', up);
   canvas.addEventListener('pointercancel', up);
 
+  function nudge(dx, dy) {
+    if (!S.corners || !S.photo) return;
+    const step = Math.max(2, S.photo.width / 280);
+    const i = S.selected || 0;
+    if (S.lock) moveLocked(i, { x: S.corners[i].x + dx * step, y: S.corners[i].y + dy * step });
+    else S.corners[i] = clampCorner({ x: S.corners[i].x + dx * step, y: S.corners[i].y + dy * step });
+    draw();
+  }
+
   function syncControls() {
+    steps.querySelectorAll('.ov-step').forEach((b, i) => b.classList.toggle('on', S.step === i + 1));
+    const bits = [];
+    if (S.step === 1) bits.push(photoStep());
+    else if (S.step === 2) bits.push(placeStep());
+    else bits.push(windowStep());
+    mount(controls, bits);
+  }
+  function photoStep() {
+    return [
+      h('h3', {}, '1 · Photo'),
+      h('p', {}, 'Take the wall straight on if you can. A little angle is fine. You will set the corners next.'),
+      S.photo ? h('button', { type: 'button', class: 'btn primary xl', onclick: () => { S.step = 2; syncControls(); } }, 'Next: place the corners') : h('p', { class: 'ov-empty-note' }, 'No photo yet. Use the buttons above.'),
+    ];
+  }
+  function placeStep() {
+    const names = ['Top left', 'Top right', 'Bottom right', 'Bottom left'];
+    return [
+      h('h3', {}, '2 · Place'),
+      h('p', {}, 'Drag each corner to the opening. Z-bar and stucco fin draw outside the corners, over the wall.'),
+      h('p', { class: 'fine', id: 'ov-corner-name' }, 'Selected corner: ' + names[S.selected || 0]),
+      h('div', { class: 'ov-nudge', id: 'ov-nudge' },
+        h('button', { type: 'button', class: 'btn', 'aria-label': 'Nudge up', onclick: () => nudge(0, -1) }, '↑'),
+        h('span', { class: 'ov-nudge-mid' },
+          h('button', { type: 'button', class: 'btn', 'aria-label': 'Nudge left', onclick: () => nudge(-1, 0) }, '←'),
+          h('button', { type: 'button', class: 'btn', 'aria-label': 'Nudge right', onclick: () => nudge(1, 0) }, '→')),
+        h('button', { type: 'button', class: 'btn', 'aria-label': 'Nudge down', onclick: () => nudge(0, 1) }, '↓')),
+      h('label', { class: 'check' }, h('input', {
+        type: 'checkbox', id: 'ov-lock', checked: S.lock ? true : undefined,
+        onchange: (e) => { S.lock = e.target.checked; if (S.lock) fitLocked(); draw(); },
+      }), h('span', {}, 'Lock to the quote size')),
+      h('p', { class: 'fine' }, S.lock ? `Opening stays ${trimNum(S.w)} × ${trimNum(S.h)} in.` : 'Corners move freely. Turn the lock on to keep the quote width and height.'),
+      h('label', { class: 'field' }, h('span', { class: 'lbl' }, 'Before / after'), h('input', {
+        type: 'range', id: 'ov-compare', min: '0', max: '1', step: '0.01', value: String(S.compare),
+        oninput: (e) => { S.compare = parseFloat(e.target.value); S.original = false; draw(); },
+      })),
+      h('div', { class: 'row between fine' }, h('span', {}, 'Before'), h('span', {}, 'After')),
+      h('label', { class: 'check' }, h('input', {
+        type: 'checkbox', id: 'ov-original', checked: S.original ? true : undefined,
+        onchange: (e) => { S.original = e.target.checked; draw(); },
+      }), h('span', {}, 'Show original photo')),
+      h('button', { type: 'button', class: 'btn primary xl', onclick: () => { S.step = 3; syncControls(); } }, 'Next: pick the window'),
+    ];
+  }
+  function windowStep() {
     const m = S.manifest;
-    if (!m) {
-      controls.replaceChildren(h('h3', {}, 'New window'), h('p', { class: 'muted' }, 'Loading window photos…'));
-      return;
-    }
+    const lines = quoteLines();
+    const manual = manualPickers(m);
+    return [
+      h('h3', {}, '3 · Window'),
+      h('b', {}, 'From this estimate'),
+      lines.length ? h('div', { class: 'ov-lines', id: 'ov-lines' }, lines.map((line, i) => lineBox(line, i))) : h('p', { class: 'ov-empty-note', id: 'ov-noline' }, 'No windows on this estimate yet. Add one on the quote, or pick the series below.'),
+      ...manual,
+      h('button', { type: 'button', class: 'btn primary xl', id: 'ov-save', onclick: saveToEstimate }, 'Save to estimate'),
+    ];
+  }
+  function lineBox(line, i) {
+    const code = typeName(line.type, 'code');
+    const full = typeName(line.type);
+    const on = S.lineId && S.lineId === line.id;
+    const ft = line.install?.frameType || line.frameType || '';
+    const frameText = (line.brand === 'andersen' || line.series === '100') && ft === 'zbar' ? 'stucco fin' : ft;
+    const size = (Number(line.w) && Number(line.h)) ? `${trimNum(line.w)} × ${trimNum(line.h)}` : '';
+    return h('button', {
+      type: 'button', class: 'ov-line' + (on ? ' on' : ''), id: 'ov-line-' + i,
+      onclick: () => { applyLine(line); draw(); syncControls(); },
+    }, h('b', {}, code), h('span', {}, full), h('small', {}, [line.series || line.brand || '', size, frameText].filter(Boolean).join(' · ')));
+  }
+  function manualPickers(m) {
+    if (!m && !S.specs) return [h('p', { class: 'muted' }, 'Loading window drawings…')];
     snap();
-    const row = assetRow();
-    const chip = (id, on, label, fn, tip) => h('button', { type: 'button', class: 'chip' + (on ? ' on' : ''), id, title: tip || null, 'aria-label': tip && tip !== label ? `${label}, ${tip}` : null, onclick: fn }, label);
-    const types = typesFor(S.series);
-    const frames = framesFor(S.series, S.type);
-    const colors = colorsFor(S.series, S.type, S.frame || '');
-    const showFrames = frames.some((f) => f.id);
-    const frameChip = (f) => {
-      const id = f.id === 'block' ? 'pick-frame-block' : f.id === 'nailfin' ? 'pick-frame-nailfin' : 'pick-frame-product';
-      return chip(id, (S.frame || '') === f.id, f.name, () => { S.frame = f.id; snap(); draw(); syncControls(); });
+    const series = S.specs
+      ? [{ id: 'V250', name: 'V250' }, { id: 'V300', name: 'V300' }, { id: 'V400', name: 'V400' }, { id: 'A250', name: 'A250' }, { id: '8200', name: 'IWC 8200' }, { id: 'andersen100', name: 'Andersen 100' }]
+      : (m?.series || [{ id: 'V300', name: 'V300' }, { id: 'V400', name: 'V400' }, { id: 'andersen100', name: 'Andersen 100' }]);
+    const chip = (id, on, label, fn, tip) => h('button', {
+      type: 'button', class: 'ov-box' + (on ? ' on' : ''), id, title: tip || '',
+      'aria-label': tip && tip !== label ? `${label}. ${tip}` : label,
+      onclick: fn,
+    }, label);
+    const go = (fn) => { fn(); snap(); draw(); syncControls(); };
+    const types = drawingOn()
+      ? (S.specs.series[specSeriesId(S.series)].styles || []).map((id) => ({ id }))
+      : (m ? typesFor(S.series) : []);
+    const specColors = drawingOn() ? (S.specs.series[specSeriesId(S.series)].colors) : null;
+    const colors = specColors
+      ? specColors.map((id) => ({ id, name: S.specs.colors[id]?.customer || id, swatch: colorHexSafe(id) }))
+      : (m ? colorsFor(S.series, S.type, '') : []);
+    const frameBtn = (id, label) => {
+      const offered = !S.specs || frameOffered(S.specs, S.series, id) || !drawingOn();
+      const domId = { block: 'pick-frame-block', zbar: 'ov-zbar', stucco: 'pick-frame-stucco', nailfin: 'pick-frame-nailfin' }[id];
+      return h('button', {
+        type: 'button',
+        class: 'ov-box' + (S.frame === id ? ' on' : '') + (offered ? '' : ' off'),
+        id: domId,
+        disabled: offered ? undefined : true,
+        onclick: () => {
+          if (!offered) { toast('That frame is not made for this series'); return; }
+          go(() => { S.frame = id; S.zbar = id === 'zbar'; S.lineId = ''; });
+        },
+      }, label);
     };
-    controls.replaceChildren(
-      h('h3', {}, 'New window'),
-      h('b', {}, 'Series'),
-      h('div', { class: 'chips', id: 'ov-series' }, m.series.map((s) => chip('pick-series-' + s.id, S.series === s.id, s.name, () => { S.series = s.id; snap(); draw(); syncControls(); }))),
-      h('b', {}, 'Type'),
-      h('div', { class: 'chips', id: 'ov-types' }, types.map((t) => chip('pick-type-' + t.id, S.type === t.id, typeName(t.id, 'code'), () => { S.type = t.id; snap(); draw(); syncControls(); }, typeName(t.id)))),
-      showFrames ? h('b', {}, 'Frame') : null,
-      showFrames ? h('div', { class: 'chips', id: 'ov-frames' }, frames.map(frameChip)) : null,
-      h('b', {}, 'Color'),
+    const row = assetRow();
+    const sizeNote = drawingOn() ? layoutWindow(S.specs, S) : null;
+    return [
+      h('b', {}, 'Or pick it yourself'),
+      h('div', { class: 'ov-boxes', id: 'ov-series' }, series.map((s) => chip('pick-series-' + s.id, S.series === s.id, s.name, () => go(() => { S.series = s.id; S.lineId = ''; })))),
+      h('div', { class: 'ov-boxes', id: 'ov-types' }, types.map((t) => chip('pick-type-' + t.id, S.type === t.id, typeName(t.id, 'code'), () => go(() => { S.type = t.id; S.lineId = ''; }), typeName(t.id)))),
+      h('div', { class: 'ov-boxes', id: 'ov-frames' }, [
+        frameBtn('block', 'Block'),
+        frameBtn('zbar', 'Z-bar'),
+        frameBtn('stucco', 'Stucco fin'),
+        frameBtn('nailfin', 'Nail fin'),
+      ]),
       h('div', { class: 'swatches', id: 'ov-colors' }, colors.map((c) => h('button', {
         type: 'button', class: 'swatch' + (S.color === c.id ? ' on' : ''), id: 'pick-color-' + c.id,
-        onclick: () => { S.color = c.id; snap(); draw(); syncControls(); },
-      }, h('i', { style: `background:${c.swatch}` }), h('span', {}, c.name)))),
-      hasZbar(S.series, S.type, S.color, S.frame || '') ? h('label', { class: 'check' }, h('input', {
-        type: 'checkbox', id: 'ov-zbar', checked: S.zbar ? true : null,
-        onchange: (e) => { S.zbar = e.target.checked; draw(); syncControls(); },
-      }), h('span', {}, 'Z-bar')) : null,
+        onclick: () => go(() => { S.color = c.id; S.lineId = ''; }),
+      }, h('i', { style: `background:${c.swatch || '#ccc'}` }), h('span', {}, c.name)))),
+      h('div', { class: 'ov-boxes', id: 'ov-grids' }, [
+        chip('ov-grid-none', !S.grids, 'No grids', () => go(() => { S.grids = ''; })),
+        chip('ov-grid-colonial', S.grids === 'colonial', 'Colonial', () => go(() => { S.grids = 'colonial'; })),
+        chip('ov-grid-prairie', S.grids === 'prairie', 'Prairie', () => go(() => { S.grids = 'prairie'; })),
+      ]),
+      h('label', { class: 'check' }, h('input', {
+        type: 'checkbox', id: 'ov-hide-old', checked: S.hideOld ? true : undefined,
+        onchange: (e) => { S.hideOld = e.target.checked; draw(); },
+      }), h('span', {}, 'Darken the glass')),
       h('label', { class: 'field' }, h('span', { class: 'lbl' }, 'Opacity'), h('input', {
         type: 'range', id: 'ov-op', min: '0.15', max: '1', step: '0.01', value: String(S.opacity),
         oninput: (e) => { S.opacity = parseFloat(e.target.value); draw(); },
       })),
-      h('label', { class: 'check' }, h('input', {
-        type: 'checkbox', id: 'ov-original', checked: S.original ? true : null,
-        onchange: (e) => { S.original = e.target.checked; draw(); },
-      }), h('span', {}, 'Show original photo')),
-      row?.approximate ? h('p', { class: 'ov-note', id: 'ov-note' }, row.note) : h('p', { class: 'fine', id: 'ov-note' }, 'Glass stays clear so the existing opening shows through.'),
-      h('p', { class: 'fine' }, 'Drag a corner onto the opening. Drag inside the frame to move all four.'),
-      h('button', { type: 'button', class: 'btn primary xl', id: 'ov-save', onclick: saveToEstimate }, 'Save to estimate'));
+      sizeNote ? h('p', { class: 'fine' }, `Frame ${trimNum(S.w)} × ${trimNum(S.h)} in. Glass inset ${trimNum(sizeNote.sight)} in.` + (sizeNote.lip ? ` ${S.frame === 'zbar' ? 'Z-bar' : 'Stucco fin'} adds ${trimNum(sizeNote.lip)} in over the wall.` : '')) : null,
+      drawingOn() ? h('p', { class: 'fine', id: 'ov-note' }, masterRec()
+        ? (masterRec().candidate ? 'Color is a recolor of a showroom photo. Corners mark the opening.' : 'Scaled from a showroom photo. Corners mark the opening.')
+        : 'This style still uses the older drawing. Corners mark the opening.') : (row?.approximate ? h('p', { class: 'ov-note', id: 'ov-note' }, row.note) : h('p', { class: 'fine', id: 'ov-note' }, 'This series still uses the photo library.')),
+    ];
   }
 
   async function saveToEstimate() {
     if (!S.photo) return toast('Choose a photo first');
-    const row = assetRow();
-    if (!row) return toast('That window photo is not loaded yet');
-    const im = windowImage();
-    if (!im?.complete) return toast('The window photo is still loading');
+    const row = drawingOn() ? { approximate: false, note: '' } : assetRow();
+    if (!drawingOn() && !row) return toast('That window photo is not loaded yet');
+    if (!drawingOn()) {
+      const im = windowImage();
+      if (!im?.complete) return toast('The window photo is still loading');
+    } else if (!ensureDrawn()) return toast('The drawing is still loading');
     const sc = Math.min(1, SAVE_MAX / Math.max(S.photo.width, S.photo.height));
     const c = document.createElement('canvas');
     c.width = Math.max(1, Math.round(S.photo.width * sc));
@@ -423,10 +776,13 @@ export function render(root) {
     const g = c.getContext('2d');
     g.scale(sc, sc);
     const was = S.original;
+    const cmp = S.compare;
     S.original = false;
+    S.compare = 1;
     draw(g, true);
     S.original = was;
-    const image = c.toDataURL('image/jpeg', 0.72);
+    S.compare = cmp;
+    const image = c.toDataURL('image/jpeg', 0.85);
     const e = estimates.current();
     e.overlays = e.overlays || [];
     e.overlays.push({
@@ -437,23 +793,40 @@ export function render(root) {
       series: S.series,
       type: S.type,
       color: S.color,
-      colorName: S.manifest.colors.find((c) => c.id === S.color)?.name || S.color,
+      colorName: drawingOn() ? (S.specs.colors[S.color]?.customer || S.color) : (S.manifest?.colors?.find((c) => c.id === S.color)?.name || S.color),
       frame: S.frame || '',
-      zbar: S.zbar,
-      approximate: !!row.approximate,
-      note: row.note || '',
+      zbar: S.frame === 'zbar',
+      approximate: !drawingOn() && !!row?.approximate,
+      note: drawingOn() ? '' : (row?.note || ''),
+      w: S.w,
+      h: S.h,
+      grids: S.grids || '',
     });
     estimates.save(e);
     toast('Saved to the current estimate');
   }
 
   layout();
-  loadManifest().then((manifest) => {
-    S.manifest = manifest;
-    prefetch(manifest);
+  Promise.all([loadManifest().catch(() => null), loadSpecs().catch(() => null), loadMasters().catch(() => null)]).then(([manifest, specs, masters]) => {
+    if (manifest) S.manifest = manifest;
+    if (specs) S.specs = specs;
+    if (masters) S.masters = masters;
+    if (!manifest && !specs) {
+      mount(controls, [h('h3', {}, 'Window'), h('p', { class: 'warn' }, 'Window drawings could not be loaded. Connect once so they can be saved on this device.')]);
+      return;
+    }
     syncControls();
     draw();
-  }).catch(() => {
-    controls.replaceChildren(h('h3', {}, 'New window'), h('p', { class: 'warn' }, 'Window photos could not be loaded. Connect once so they can be saved on this device.'));
   });
+}
+
+function trimNum(n) {
+  const v = Math.round(Number(n) * 1000) / 1000;
+  return String(v);
+}
+function colorHexSafe(id) {
+  try {
+    const map = S.specs?.colors?.[id]?.bySeries?.[specSeriesId(S.series)];
+    return map?.hex || '#ccc';
+  } catch { return '#ccc'; }
 }
