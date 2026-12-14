@@ -120,7 +120,7 @@ body.auth-locked main{padding-bottom:1.2rem}
 .sh-table{width:100%;border-collapse:collapse}.sh-table th{background:#f4f8fb;color:#111;text-align:left;font-size:.78rem;padding:.35rem .5rem;border-bottom:2px solid var(--blue)}.sh-table td{padding:.35rem .5rem;border-bottom:1px solid #e3e7ee;vertical-align:top;color:#111}.sh-table .r,.r{text-align:right}.sh-table tr.sub td{font-weight:700;border-bottom:0;color:#111}
 .sh-compact{display:none}.sh-compact.always{display:block}
 .sh-brand{font-weight:700;color:var(--blue);margin:.55rem 0 .1rem;font-size:.8rem;letter-spacing:.04em;text-transform:uppercase}
-.win-card{display:flex;align-items:center;gap:.55rem;padding:.42rem 0;border-bottom:1px solid #e3e7ee;break-inside:avoid}
+.win-card{display:flex;align-items:flex-start;gap:.55rem;padding:.42rem 0;border-bottom:1px solid #e3e7ee;break-inside:avoid}
 .win-copy{flex:1;min-width:0}
 .line-drawing{width:132px;flex:none}
 .win-drawing{width:96px;flex:none}
@@ -136,6 +136,9 @@ body.auth-locked main{padding-bottom:1.2rem}
 .win-title{font-weight:700;color:#111;min-width:0}
 .win-price{font-weight:700;white-space:nowrap;color:#111}
 .win-sub{font-size:.78rem;color:#5c6570;margin-top:.12rem;line-height:1.35}
+.feat-list{display:flex;flex-wrap:wrap;gap:.28rem;margin:.32rem 0 0;padding:0;list-style:none}
+.feat-list li{display:inline-flex;align-items:center;gap:.22rem;background:var(--soft);color:var(--navy);border:1px solid var(--line);border-radius:999px;padding:.06rem .45rem;font-size:.72rem;line-height:1.35;font-weight:600}
+.feat-list li::before{content:"\2713";color:var(--orange);font-weight:700}
 .win-foot{margin-top:.35rem}.win-foot .win-top{padding:.18rem 0}.win-foot .discount b{color:var(--ok)}
 .frame-warn{background:#fdecea;border:1px solid #e7b2ab;border-radius:10px;padding:.45rem .65rem;margin:.35rem 0}
 .sh-totals{margin:1rem 0 0 auto;width:60%;color:#111}.sheet .line.big2{border-top:2px solid #111;color:#111}.sheet .line.big2 b{color:#111}.pre{white-space:pre-wrap}.sig{display:flex;justify-content:space-between;margin-top:2rem}

@@ -221,7 +221,8 @@ function writeCompactWindows(w, lines) {
     for (const l of section.lines) {
       const row = compactWindowLine(l, { includeBrand: false, ascii: true });
       w.pair(row.title, row.priceText || fmt(row.price), { size: 10, bold: true, gap: 0 });
-      w.text(row.detail, { size: 8, gap: 4, color: [92, 101, 112] });
+      w.text(row.detail, { size: 8, gap: 2, color: [92, 101, 112] });
+      if (row.features?.length) w.text(row.features.map((feature) => '- ' + feature).join('   '), { size: 8, gap: 4, color: [14, 76, 146] });
     }
   }
 }
@@ -500,6 +501,14 @@ function drawElevation(doc, colX, colW, top, line, sizeText) {
 
 const QUOTE_ROC = 'ROC #364772 / #364771';
 
+function drawFeatureTick(doc, x, baseline) {
+  doc.setDrawColor(241, 90, 34);
+  doc.setLineWidth(1.15);
+  const y = baseline - 1;
+  doc.line(x, y - 2, x + 2.1, y + 1.2);
+  doc.line(x + 2.1, y + 1.2, x + 6.2, y - 4.4);
+}
+
 function salesRep(explicit) {
   const given = String(explicit || '').trim();
   if (given) return given;
@@ -636,11 +645,14 @@ export async function makeEstimatePdf(e, opts = {}) {
     const descW = cols[3].w - 6;
     const title = wrapped(item.title, descW, 9, true);
     const rest = item.details.flatMap((d) => wrapped(d, descW, 8, false));
+    const feats = (item.features || []).map((feature) => wrapped(feature, descW - 14, 8, false));
+    const featLines = feats.reduce((n, lines) => n + lines.length, 0);
     const loc = wrapped(item.location || '', cols[2].w - 4, 8, false);
     const size = wrapped(item.size || '', cols[4].w - 4, 8, false);
     const elev = item.drawing ? 84 : (item.line ? ELEVATION_BLOCK : 24);
-    const h = Math.max(elev, title.length * 11 + rest.length * 10 + 10, loc.length * 10 + 10, size.length * 10 + 10);
-    return { title, rest, loc, size, h };
+    const featH = featLines ? featLines * 10 + 4 : 0;
+    const h = Math.max(elev, title.length * 11 + rest.length * 10 + featH + 10, loc.length * 10 + 10, size.length * 10 + 10);
+    return { title, rest, feats, loc, size, h };
   }
 
   items.forEach((item) => {
@@ -677,6 +689,17 @@ export async function makeEstimatePdf(e, opts = {}) {
     let dy = 0;
     drawn.title.forEach((line) => { paint(line, cols[3], base + dy, 9, true, 'left'); dy += 11; });
     drawn.rest.forEach((line) => { paint(line, cols[3], base + dy, 8, false, 'left'); dy += 10; });
+    if (drawn.feats.length) dy += 2;
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(8);
+    doc.setTextColor(17, 17, 17);
+    drawn.feats.forEach((lines) => {
+      drawFeatureTick(doc, x + 2, base + dy);
+      lines.forEach((line) => {
+        doc.text(line, x + 12, base + dy);
+        dy += 10;
+      });
+    });
     x += cols[3].w;
     drawn.size.forEach((line, i) => paint(line, cols[4], base + i * 10, 8, false, 'left'));
     x += cols[4].w;

@@ -1,5 +1,6 @@
 // Email provider choice and the Gmail MIME message. No network.
 // Gmail is primary when its OAuth secrets are set. Resend is the fallback.
+import { customerLinePriceText, customerLineTitle, lineFeatures } from '../../../js/line-features.js';
 
 export const SENDER_EMAIL = 'mgr@noblewandd.com';
 export const SENDER_FROM = 'Noble Windows & Doors <mgr@noblewandd.com>';
@@ -29,7 +30,25 @@ function esc(s) {
   return String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 }
 
-export function buildHtml({ repName, customerName, number, total, depositPct = 60 }) {
+function windowListHtml(lines) {
+  const rows = (lines || []).filter((line) => line && typeof line === 'object');
+  if (!rows.length) return '';
+  const blocks = rows.map((line) => {
+    const features = lineFeatures(line);
+    const chips = features.map((feature) => `<li style="display:inline-block;margin:0 6px 6px 0;padding:3px 8px;background:#f4f7fb;border:1px solid #d5dbe3;border-radius:999px;font-size:12px;color:#0b1f3a;"><span style="color:#f15a22;font-weight:700;">&#10003;</span> ${esc(feature)}</li>`).join('');
+    const where = String(line.label || '').trim();
+    const qty = Number(line.qty) || 1;
+    return `<div style="border-top:1px solid #e3e7ee;padding:12px 0;">
+      ${where ? `<div style="font-weight:700;">${esc(where)}</div>` : ''}
+      <div>${esc(customerLineTitle(line))}</div>
+      ${chips ? `<ul style="list-style:none;padding:0;margin:8px 0 0;">${chips}</ul>` : ''}
+      <div style="margin-top:6px;font-weight:700;">${esc(customerLinePriceText(line))}${qty > 1 ? ` <span style="font-weight:500;color:#5c6570;">Qty ${qty}</span>` : ''}</div>
+    </div>`;
+  }).join('');
+  return `<h2 style="margin:18px 0 0;font-size:14px;letter-spacing:.04em;text-transform:uppercase;color:#0e3a63;">Windows &amp; doors</h2>${blocks}`;
+}
+
+export function buildHtml({ repName, customerName, number, total, depositPct = 60, lines = [] }) {
   const pay = splitPay(total, depositPct);
   const who = esc(repName || 'Noble Windows & Doors');
   const customer = esc(customerName || 'there');
@@ -45,7 +64,8 @@ export function buildHtml({ repName, customerName, number, total, depositPct = 6
     <div style="background:#ffffff;padding:22px;line-height:1.5;">
       <p style="margin:0 0 12px;">Hello ${customer},</p>
       <p style="margin:0 0 12px;">${who} prepared your window estimate. The PDF is attached.</p>
-      <p style="margin:0 0 8px;font-size:20px;"><b>Total ${esc(money(pay.total))}</b></p>
+      ${windowListHtml(lines)}
+      <p style="margin:16px 0 8px;font-size:20px;"><b>Total ${esc(money(pay.total))}</b></p>
       <p style="margin:0 0 12px;">Deposit (${depositPct}%): ${esc(money(pay.deposit))}<br>Final (${100 - depositPct}%): ${esc(money(pay.balance))}</p>
       <p style="margin:0;">Call us at <a href="tel:6238103460" style="color:#1d75bc;">${COMPANY_PHONE}</a> with any questions.</p>
     </div>

@@ -33,6 +33,29 @@ has(html, 'Janice &lt;Williams&gt;', 'customer name is escaped');
 has(html, '$3,144.46', 'total is formatted');
 has(html, 'Deposit (60%)', 'deposit percent');
 has(html, 'Final (40%)', 'final percent');
+if (html.includes('Screen included')) fail('email without lines should not invent features');
+
+const featured = buildHtml({
+  repName: 'Eric Havins',
+  customerName: 'Janice',
+  number: 'E-100',
+  total: 1100,
+  lines: [
+    { label: 'Kitchen', brand: 'milgard', series: 'V300', type: 'hslider', qty: 1, unit: 500, options: [] },
+    { label: 'Hall', brand: 'milgard', series: 'V250', type: 'picture', qty: 1, unit: 200, options: [] },
+    { label: 'Den', brand: 'andersen', series: '100', type: 'casement', qty: 1, unit: 400, options: [] },
+  ],
+});
+has(featured, 'Horizontal Slider', 'email uses the style name');
+has(featured, 'Casement', 'email names the Andersen style');
+has(featured, 'Screen included', 'email lists the screen');
+has(featured, 'Full Lifetime Warranty', 'email lists the V300 warranty');
+has(featured, '$500.00', 'email shows the line total');
+if (featured.includes('hslider') || featured.includes('casement')) fail('style code leaked into the email');
+const hall = featured.split('Hall')[1].split('Den')[0];
+if (!hall.includes('Screen included')) fail('V250 picture email should list the screen');
+if (hall.includes('Full Lifetime')) fail('V250 warranty was invented in the email');
+if (/gross margin|margin label/i.test(featured)) fail('email should not mention margin');
 
 const pdf = Buffer.from('%PDF-1.4 sample').toString('base64');
 const raw = buildRawMessage({

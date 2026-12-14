@@ -4,7 +4,8 @@ import { droppedExtra, iwcColorHeld } from './held-configs.js';
 import { isPrehungLine, pricePrehung, prehungCompactLine, prehungQuoteLine } from './prehung.js';
 import { isAx650Line, ax650Description, ax650Quote, ax650Install } from './ax650.js';
 import { isPrlLine, prlDescription, prlQuote, prlQuoteMessage, prlInstall, PRL_QUOTE_LABEL } from './prl.js';
-export { isMilgardDoorLine, isPrehungLine, isAx650Line, isPrlLine };
+import { lineFeatures } from './line-features.js';
+export { isMilgardDoorLine, isPrehungLine, isAx650Line, isPrlLine, lineFeatures };
 export const $ = (sel, root = document) => root.querySelector(sel);
 export const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
 
@@ -374,32 +375,36 @@ function seriesLabel(line) {
   const brand = brandById(line?.brand);
   return brand?.series?.find((s) => s.id === line?.series)?.name || line?.series || '';
 }
+function withLineFeatures(line, row) {
+  if (row) row.features = lineFeatures(line);
+  return row;
+}
 export function compactWindowLine(line, { includeBrand = false, ascii = false } = {}) {
-  if (isPrehungLine(line)) return prehungCompactLine(data.prehung, line, { ascii });
+  if (isPrehungLine(line)) return withLineFeatures(line, prehungCompactLine(data.prehung, line, { ascii }));
   if (isAx650Line(line)) {
     const d = ax650Description(data.ax650, line);
     const brandName = brandById(line.brand)?.name || 'Milgard';
     const qty = Number(line.qty) || 1;
-    return {
+    return withLineFeatures(line, {
       title: `${line.label || 'Door'} — ${includeBrand ? brandName + ' ' : ''}AX650 ${d.style}`.replace(/\s+/g, ' ').trim(),
       detail: [d.size, d.color, d.glass, `Qty ${qty}`].filter(Boolean).join(' · '),
       price: (Number(line.unit) || 0) * qty,
       priceText: '',
       brandName,
-    };
+    });
   }
   if (isPrlLine(line)) {
     const d = prlDescription(data.prl, line);
     const qty = Number(line.qty) || 1;
     const times = ascii ? 'x' : '×';
     const priceText = line.quoteRequired ? PRL_QUOTE_LABEL : (line.unpriced ? 'Not priced' : '');
-    return {
+    return withLineFeatures(line, {
       title: `${line.label || 'Door'} — ${d.title}`.replace(/\s+/g, ' ').trim(),
       detail: [`${formatInches(line.w, { ascii })} ${times} ${formatInches(line.h, { ascii })}`, d.details.join(', '), d.note, `Qty ${qty}`].filter(Boolean).join(' · '),
       price: (Number(line.unit) || 0) * qty,
       priceText,
       brandName: 'PRL',
-    };
+    });
   }
   line = line || {};
   const brandName = brandById(line.brand)?.name || line.brand || '';
@@ -413,13 +418,13 @@ export function compactWindowLine(line, { includeBrand = false, ascii = false } 
   // Provisional stays on the quote screen for the rep. It is not printed for the customer.
   if (hasFlushFin(line)) bits.push(FLUSH_FIN_NOTE);
   bits.push(`Qty ${Number(line.qty) || 1}`);
-  return {
+  return withLineFeatures(line, {
     title,
     detail: bits.filter(Boolean).join(' · '),
     price: (Number(line.unit) || 0) * (Number(line.qty) || 0),
     priceText: line.unavailable ? NOT_AVAILABLE_LABEL : (line.pricePending ? PRICE_PENDING_LABEL : (line.unpriced ? 'Not priced' : '')),
     brandName: brandName || 'Windows',
-  };
+  });
 }
 const QUOTE_FRAME = { zbar: 'Z-bar', block: 'Block frame', nailfin: 'Nailing fin' };
 export function glassPackageName(line) {
@@ -439,11 +444,11 @@ function obscurePatternName(line) {
 }
 // Customer-facing quote row. Glass package is the brand default. Tempered, obscure, and grids appear only when selected.
 export function quoteLine(line, { ascii = false } = {}) {
-  if (isPrehungLine(line)) return prehungQuoteLine(data.prehung, line, { ascii });
+  if (isPrehungLine(line)) return withLineFeatures(line, prehungQuoteLine(data.prehung, line, { ascii }));
   if (isAx650Line(line)) {
     const d = ax650Description(data.ax650, line);
     const brandName = brandById(line.brand)?.name || 'Milgard';
-    return {
+    return withLineFeatures(line, {
       location: line.label || 'Door',
       title: `${brandName} AX650 ${d.style}`,
       details: [d.color, d.glass].filter(Boolean),
@@ -451,12 +456,12 @@ export function quoteLine(line, { ascii = false } = {}) {
       qty: Number(line.qty) || 1,
       price: (Number(line.unit) || 0) * (Number(line.qty) || 0),
       priceText: '',
-    };
+    });
   }
   if (isPrlLine(line)) {
     const d = prlDescription(data.prl, line);
     const times = ascii ? 'x' : '×';
-    return {
+    return withLineFeatures(line, {
       location: line.label || 'Door',
       title: d.title,
       details: [...d.details, d.note].filter(Boolean),
@@ -464,7 +469,7 @@ export function quoteLine(line, { ascii = false } = {}) {
       qty: Number(line.qty) || 1,
       price: (Number(line.unit) || 0) * (Number(line.qty) || 0),
       priceText: line.quoteRequired ? PRL_QUOTE_LABEL : (line.unpriced ? 'Not priced' : ''),
-    };
+    });
   }
   line = line || {};
   const brandId = line.brand === 'iwc_window' || line.brand === 'iwc_door' ? 'iwc' : line.brand;
@@ -500,7 +505,7 @@ export function quoteLine(line, { ascii = false } = {}) {
   if (hasFlushFin(line)) details.push(FLUSH_FIN_NOTE);
   if (Number(line.unitsPerLine) > 1 && !isIntegralType(line)) details.push(`${line.unitsPerLine} units`);
   const times = ascii ? 'x' : '×';
-  return {
+  return withLineFeatures(line, {
     location: line.label || 'Window',
     title: product || custom || 'Window',
     details,
@@ -508,7 +513,7 @@ export function quoteLine(line, { ascii = false } = {}) {
     qty: Number(line.qty) || 1,
     price: (Number(line.unit) || 0) * (Number(line.qty) || 0),
     priceText: line.unavailable ? NOT_AVAILABLE_LABEL : (line.pricePending ? PRICE_PENDING_LABEL : (line.unpriced ? 'Not priced' : '')),
-  };
+  });
 }
 export function windowSections(lines) {
   const groups = [];
