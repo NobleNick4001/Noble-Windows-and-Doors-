@@ -133,7 +133,7 @@ const doorSand = priceWindow({ brand: 'andersen', series: '100', type: 'patio_do
 check(doorSand?.blocked && /not priced/i.test(doorSand.errors.join(' ')), 'patio door sandtone should be blocked');
 
 const sh = { brand: 'andersen', series: '100', type: 'vslider', color: 'ww', w: 36, h: 48, addons: [] };
-check(installUnit({ type: 'standard', surcharges: [] }, sh) === 360, 'jump frame labor stays $360');
+check(installUnit({ type: 'standard', surcharges: [] }, sh) === 385, 'jump frame labor stays $385');
 check(installUnit({ type: 'stucco-fin', surcharges: [] }, sh) === 400, 'nail fin labor stays $400');
 check(installUnit({ type: 'block', surcharges: [] }, sh) === 380, 'block labor stays $380');
 const door = { brand: 'andersen', series: '100', type: 'patio_door_2p', color: 'ww', w: 72, h: 80, addons: [] };

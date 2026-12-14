@@ -1,6 +1,6 @@
-import { $, h, loadData } from './core.js';
+import { $, h, loadData, estimates, repriceDraftLines } from './core.js';
 import { icon, svg } from './icons.js';
-import { startAuth, isAdmin, mountAccount, signIn, signUp, consumeAuthMessage, paintConnection } from './cloud.js';
+import { startAuth, isAdmin, mountAccount, signIn, signUp, consumeAuthMessage, paintConnection, applyOwnMargin } from './cloud.js';
 import { renderLogin } from './pages/auth.js';
 import * as calculator from './pages/calculator.js';
 import * as prehung from './pages/prehung-ui.js';
@@ -20,6 +20,7 @@ import * as report from './pages/report.js';
 import * as sales from './pages/sales.js';
 import * as more from './pages/more.js';
 import * as leads from './pages/leads.js';
+import * as repProfiles from './pages/rep-profiles.js';
 import { mineAttentionTotal } from './attention.js';
 
 const NAV = [
@@ -30,7 +31,7 @@ const NAV = [
   ['saved', 'Mine', 'folder'],
   ['more', 'More', 'grid'],
 ];
-const MORE_ROUTES = new Set(['more', 'followups', 'options', 'gallery', 'preview', 'settings', 'admin', 'accounts', 'leads']);
+const MORE_ROUTES = new Set(['more', 'followups', 'options', 'gallery', 'preview', 'settings', 'admin', 'accounts', 'leads', 'rep-profiles']);
 
 const ROUTES = [
   ['calculator', 'Quote', 'calculator', (r) => calculator.render(r)],
@@ -50,7 +51,10 @@ const ROUTES = [
 function allRoutes() {
   const list = [...ROUTES];
   const inserts = [];
-  if (isAdmin()) inserts.push(['admin', 'Admin', 'user', (r, sub, extra) => (sub === 'dashboard' ? sales.renderAdmin(r, extra) : sub === 'report' ? report.render(r, sub, extra) : admin.render(r))]);
+  if (isAdmin()) {
+    inserts.push(['admin', 'Admin', 'user', (r, sub, extra) => (sub === 'dashboard' ? sales.renderAdmin(r, extra) : sub === 'report' ? report.render(r, sub, extra) : admin.render(r))]);
+    inserts.push(['rep-profiles', 'Rep profiles', 'user', (r) => repProfiles.render(r)]);
+  }
   inserts.push(['accounts', 'Accounts', 'shield', (r) => accounts.render(r), !isAdmin()]);
   list.splice(3, 0, ...inserts);
   return list;
@@ -146,6 +150,13 @@ function boot() {
     window.addEventListener('nwd-access', () => { if (unlocked) route(); });
     window.addEventListener('nwd-followups', () => { if (unlocked) paintNav(navActive()); });
     window.addEventListener('nwd-leads', () => { if (unlocked) paintNav(navActive()); });
+    window.addEventListener('nwd-margin', () => {
+      if (!unlocked) return;
+      const id = estimates.currentId();
+      const cur = id && estimates.all()[id];
+      if (cur && repriceDraftLines(cur)) estimates.save(cur);
+      route();
+    });
     window.addEventListener('online', () => paintConnection());
     window.addEventListener('offline', () => paintConnection());
   }
@@ -162,6 +173,10 @@ function boot() {
     onReady: async () => {
       try {
         await loadData();
+        await applyOwnMargin();
+        const id = estimates.currentId();
+        const cur = id && estimates.all()[id];
+        if (cur && repriceDraftLines(cur)) estimates.save(cur);
       } catch (e) {
         document.body.classList.remove('auth-locked');
         $('#app').textContent = 'Could not load data files: ' + e.message;

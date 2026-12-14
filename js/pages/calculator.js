@@ -418,7 +418,7 @@ export function render(root) {
   function miniEstimate() {
     const e = estimates.current(); const t = totals(e);
     return h('div', { class: 'card mini' }, h('div', { class: 'row between' }, h('b', {}, 'Current estimate'), h('span', { class: 'muted' }, e.number)),
-      e.lines.length ? h('div', {}, ...quoteTotalRows(t).flatMap((row) => [h('div', { class: 'line' + (row.strong ? ' strong' : '') + (row.discount ? ' discount' : '') }, h('span', {}, row.label), h('b', {}, rowAmountText(row))), row.note ? h('p', { class: 'fine', id: 'install-tbd-note' }, row.note) : null].filter(Boolean)), h('div', { class: 'line strong' }, h('span', {}, 'Total'), h('b', {}, fmt(t.total))), h('a', { class: 'btn', href: '#/estimate', id: 'btn-open-est' }, 'Open estimate →')) : h('p', { class: 'muted' }, 'No windows added yet.'));
+      e.lines.length ? h('div', {}, ...quoteTotalRows(t).flatMap((row) => [h('div', { class: 'line' + (row.strong ? ' strong' : '') + (row.discount ? ' discount' : '') }, h('span', {}, row.label), h('b', {}, rowAmountText(row))), row.note ? h('p', { class: row.noteId ? 'note' : 'fine', id: row.noteId || 'install-tbd-note' }, row.note) : null].filter(Boolean)), h('div', { class: 'line strong' }, h('span', {}, 'Total'), h('b', {}, fmt(t.total))), h('a', { class: 'btn', href: '#/estimate', id: 'btn-open-est' }, 'Open estimate →')) : h('p', { class: 'muted' }, 'No windows added yet.'));
   }
   const rerender = () => render(root);
   update();

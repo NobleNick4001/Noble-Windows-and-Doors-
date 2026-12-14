@@ -95,13 +95,13 @@ check(brand['rates']['100|ww|arch']['n'] >= 3 and brand['rates']['100|ww|arch'][
 
 install = json.load(open('data/install.json'))
 std = next(t for t in install['types'] if t['id'] == 'standard')
-check(std['price'] == 360, 'standard labor should stay $360 and out of the material rate')
+check(std['price'] == 385, 'standard labor should stay $385 and out of the material rate')
 check(rates.get('laborIncluded') is False, 'laborIncluded should stay false')
 settings = json.load(open('data/settings.default.json'))
 check(settings.get('rateSet') == 'p75', 'default rate set is P75')
 
 sw = open('sw.js').read()
-check("const CACHE = 'nwd-sales-v92-gallery-photos'" in sw, 'service worker cache should be nwd-sales-v92-gallery-photos')
+check("const CACHE = 'nwd-sales-v93-rep-margins'" in sw, 'service worker cache should be nwd-sales-v93-rep-margins')
 check('js/vendor/supabase-js-2.119.0.mjs' in sw, 'vendored supabase-js should be precached')
 check(os.path.isfile('js/vendor/supabase-js-2.119.0.mjs'), 'vendored supabase-js bundle missing')
 cloud = open('js/cloud.js').read()

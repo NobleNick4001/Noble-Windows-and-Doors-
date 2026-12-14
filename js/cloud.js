@@ -1,7 +1,7 @@
 // Accounts and durable sync. supabase-js is the vendored bundle so sign-in does
 // not wait on cdn.jsdelivr.net. That URL is only a fallback if the local file throws.
 // The publishable key is a client key.
-import { h, store, estimates, totals, summaryLines, toast, browserOffline, OFFLINE_MESSAGE } from './core.js';
+import { h, store, estimates, totals, summaryLines, toast, browserOffline, OFFLINE_MESSAGE, setMarginProfile, clearMarginProfile, validateMarginPercents } from './core.js';
 import { canDeleteEstimate, wasPresented } from './mine-rules.js';
 import { passwordError, publicPasswordFailure, recoveryFromHash, toPublicAccount } from '../supabase/functions/account-passwords/password.js';
 
@@ -1561,6 +1561,90 @@ export async function setTemporaryPassword(email, password) {
     email: String(email || '').trim().toLowerCase(),
     password,
   });
+}
+
+const MARGIN_KEY = 'nwd.repMargins';
+
+function readLocalMargins() {
+  const rows = store.get(MARGIN_KEY, []);
+  return Array.isArray(rows) ? rows : [];
+}
+
+function writeLocalMargins(rows) {
+  store.set(MARGIN_KEY, rows);
+}
+
+export async function loadRepMargins() {
+  const local = readLocalMargins();
+  try {
+    const sb = await getSupabase();
+    if (!sb) return { people: local, remote: false };
+    const { data, error } = await sb.from('rep_margin_profiles').select('email, full_name, start_margin, floor_margin');
+    if (error) return { people: local, remote: false, error: error.message };
+    const remote = (data || []).map((row) => ({
+      email: String(row.email || '').trim().toLowerCase(),
+      full_name: row.full_name || '',
+      start_margin: Number(row.start_margin),
+      floor_margin: Number(row.floor_margin),
+    })).filter((row) => row.email);
+    const byEmail = new Map(local.map((row) => [row.email, row]));
+    for (const row of remote) byEmail.set(row.email, row);
+    const people = [...byEmail.values()];
+    writeLocalMargins(people);
+    return { people, remote: true };
+  } catch (err) {
+    return { people: local, remote: false, error: err instanceof Error ? err.message : 'Could not load rep profiles.' };
+  }
+}
+
+export async function saveRepMargin({ email, fullName, startPct, floorPct }) {
+  const invalid = validateMarginPercents(startPct, floorPct);
+  if (invalid) return { error: invalid };
+  const row = {
+    email: String(email || '').trim().toLowerCase(),
+    full_name: String(fullName || '').trim(),
+    start_margin: Math.round(Number(startPct) * 100) / 10000,
+    floor_margin: Math.round(Number(floorPct) * 100) / 10000,
+  };
+  if (!row.email.includes('@')) return { error: 'Enter an email address.' };
+  if (!row.full_name) return { error: 'Enter a name.' };
+  const people = readLocalMargins().filter((item) => item.email !== row.email);
+  people.push(row);
+  writeLocalMargins(people);
+  if (row.email === String(profile?.email || '').trim().toLowerCase()) {
+    setMarginProfile({ email: row.email, start: row.start_margin, floor: row.floor_margin, enforced: true });
+    window.dispatchEvent(new Event('nwd-margin'));
+  }
+  try {
+    const sb = await getSupabase();
+    if (!sb) return { ok: true, remote: false, row };
+    const { error } = await sb.from('rep_margin_profiles').upsert({
+      email: row.email,
+      full_name: row.full_name,
+      start_margin: row.start_margin,
+      floor_margin: row.floor_margin,
+      updated_at: new Date().toISOString(),
+    }, { onConflict: 'email' });
+    if (error) return { ok: true, remote: false, error: error.message, row };
+    return { ok: true, remote: true, row };
+  } catch (err) {
+    return { ok: true, remote: false, error: err instanceof Error ? err.message : 'Saved on this iPad only.', row };
+  }
+}
+
+export async function applyOwnMargin() {
+  const email = String(profile?.email || '').trim().toLowerCase();
+  if (!email) {
+    clearMarginProfile();
+    return;
+  }
+  const { people } = await loadRepMargins();
+  const row = (people || []).find((item) => item.email === email);
+  if (!row || !Number.isFinite(Number(row.start_margin))) {
+    clearMarginProfile();
+    return;
+  }
+  setMarginProfile({ email, start: row.start_margin, floor: row.floor_margin, enforced: true });
 }
 
 export async function loadSignatures(contractId) {

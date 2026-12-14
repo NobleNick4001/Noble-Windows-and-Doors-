@@ -469,7 +469,7 @@ export function renderMilgard(root, { calc, persist, rerender }) {
         class: 'line' + (row.strong ? ' strong' : '') + (row.discount ? ' discount' : ''),
         id: row.id === 'materialsSub' ? 'materials-subtotal' : row.id === 'install' ? 'quote-install' : row.id === 'tax' ? 'quote-tax' : row.id === 'shipping' ? 'quote-shipping' : null,
       }, h('span', {}, row.label), h('b', { id: row.id === 'install' ? 'quote-install-amt' : null }, rowAmountText(row))));
-      if (row.note) quoteEl.append(h('p', { class: 'fine', id: 'install-tbd-note' }, row.note));
+      if (row.note) quoteEl.append(h('p', { class: row.noteId ? 'note' : 'fine', id: row.noteId || 'install-tbd-note' }, row.note));
     }
     quoteEl.append(h('div', { class: 'line strong' }, h('span', {}, 'Total'), h('b', { id: 'quote-total' }, fmt(t.total))));
     quoteEl.append(h('a', { class: 'btn', href: '#/estimate', id: 'btn-open-est' }, 'Open estimate'));
