@@ -55,7 +55,7 @@ async function confirmLost(e, rerender) {
   finally { lostUi.busy = false; rerender(); }
 }
 
-function lineDesc(l) {
+function lineDesc(l, form) {
   if (isPrehungLine(l)) return prehungSummary(data.prehung, l).title;
   if (isAx650Line(l)) {
     const d = ax650Description(data.ax650, l);
@@ -69,7 +69,20 @@ function lineDesc(l) {
   const mull = Number(l.unitsPerLine) > 1 ? ` · ${l.unitsPerLine} units` : '';
   const color = isMilgardDoorLine(l) ? (doorColorLabel(l.series, l.color) || colorById(l.color)?.name || l.color) : (colorById(l.color)?.name || l.color);
   const head = l.shape === 'eyebrow' ? ' eyebrow' : '';
-  return `${custom}${brandById(l.brand)?.name || l.brand} ${l.series} ${typeName(l.type)}${head}, ${color}${mull}`;
+  const style = typeName(l.type, form === 'code' ? 'code' : undefined);
+  return `${custom}${brandById(l.brand)?.name || l.brand} ${l.series} ${style}${head}, ${color}${mull}`;
+}
+function typeChip(t, on, onclick) {
+  const code = typeName(t, 'code');
+  const full = typeName(t);
+  const hint = typeName(t, 'hint');
+  const tip = code !== full ? full : '';
+  return h('button', {
+    type: 'button', class: 'chip' + (on ? ' on' : ''),
+    title: tip || null,
+    'aria-label': hint ? `${code}, ${hint}` : (tip ? `${code}, ${tip}` : null),
+    onclick,
+  }, code, hint ? h('small', { class: 'style-hint' }, hint) : null);
 }
 function optNames(l) { return lineOptionNames(l); }
 function lineFlags(l) {
@@ -361,7 +374,7 @@ export function render(root) {
     const row = h('div', { class: 'lineitem' },
       h('div', { class: 'li-main' },
         drawingEl(l, 'line-drawing', { boxW: 168, boxH: 142 }),
-        h('div', { class: 'li-text' }, h('b', {}, l.label), h('div', { class: 'muted' }, `${lineDesc(l)} · ${l.w}" × ${l.h}"`), optNames(l).length ? h('div', { class: 'fine' }, optNames(l).join(' · ')) : null,
+        h('div', { class: 'li-text' }, h('b', {}, l.label), h('div', { class: 'muted' }, `${lineDesc(l, 'code')} · ${l.w}" × ${l.h}"`), optNames(l).length ? h('div', { class: 'fine' }, optNames(l).join(' · ')) : null,
           h('div', { class: 'fine', id: 'li-install-' + l.id }, `Install: ${installLabel(l.install, l)}${/slider install/.test(installLabel(l.install, l)) ? ` · ${fmt(installUnit(l.install, l))}` : ''}`),
           needsFrameWarning(l) ? h('div', { class: 'warn frame-warn', id: 'frame-warn-' + l.id }, FRAME_TYPE_WARNING) : null,
           l.sizeError ? h('div', { class: 'warn size-err', id: 'size-err-' + l.id }, l.sizeError) : null,
@@ -378,13 +391,13 @@ export function render(root) {
       const seriesDef = brandById(l.brand)?.series?.find((s) => s.id === l.series);
       row.append(h('div', { class: 'edit' },
         seriesDef && !isPrlLine(l) && h('b', {}, 'Window type'),
-        seriesDef && !isPrlLine(l) && h('div', { class: 'chips' }, [...seriesDef.types, 'custom_supplier'].map((t) => h('button', { type: 'button', class: 'chip' + (t === l.type ? ' on' : ''), onclick: () => {
+        seriesDef && !isPrlLine(l) && h('div', { class: 'chips' }, [...seriesDef.types, 'custom_supplier'].map((t) => typeChip(t, t === l.type, () => {
           l.type = t;
           const nextColors = seriesColorIds(l.brand, l.series, t);
           if (nextColors.length && !nextColors.includes(l.color)) l.color = nextColors[0];
           if (isIntegralType(l)) l.unitsPerLine = 1;
           upd(true);
-        } }, typeName(t)))),
+        }))),
         h('div', { class: 'room-size' },
           h('label', { class: 'field room-label' }, h('span', { class: 'lbl' }, 'Room / label'), h('input', {
             type: 'text', id: 'room-' + l.id, value: l.label || '', autocomplete: 'off', autocorrect: 'off', autocapitalize: 'off', spellcheck: 'false',

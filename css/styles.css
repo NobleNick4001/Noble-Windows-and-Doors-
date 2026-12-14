@@ -51,6 +51,7 @@ input[type=range]{width:100%;height:36px;accent-color:var(--orange)}
 .chips{display:flex;flex-wrap:wrap;gap:.5rem;margin:.4rem 0}.chip{border:1.5px solid var(--line);background:#fff;border-radius:999px;padding:.55rem 1.1rem;min-height:46px;font:inherit;font-weight:600;cursor:pointer;color:var(--navy)}.chip.on{background:var(--orange);border-color:var(--orange-d);color:var(--on-orange)}.chip .chip-n{display:inline-block;min-width:1.15rem;margin-left:.4rem;padding:0 .35rem;border-radius:999px;background:var(--soft);font-size:.75rem;line-height:1.35rem;text-align:center}.chip.on .chip-n{background:rgba(255,255,255,.45)}
 .tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:.6rem}
 .tile{display:flex;flex-direction:column;align-items:center;gap:.3rem;padding:.6rem .3rem;border:2px solid var(--line);background:#fff;border-radius:12px;font:inherit;font-size:.82rem;font-weight:600;cursor:pointer;min-height:110px;color:var(--navy)}.tile.on{border-color:var(--orange);background:var(--orange-soft);box-shadow:inset 0 0 0 1px var(--orange)}
+.style-hint{display:block;font-size:.62rem;font-weight:600;line-height:1.15;letter-spacing:0;text-transform:none;opacity:.8}
 .tyicon{display:inline-block;width:64px;height:64px}.tyicon svg{width:100%;height:100%;filter:drop-shadow(0 1px 1px rgba(0,0,0,.25))}.tyicon.sm{width:44px;height:44px;flex:none}
 .swatches{display:flex;flex-wrap:wrap;gap:.6rem}.swatch{display:flex;align-items:center;gap:.6rem;border:2px solid var(--line);background:#fff;border-radius:12px;padding:.4rem .9rem .4rem .45rem;min-height:56px;font:inherit;font-weight:600;cursor:pointer;position:relative;color:var(--navy)}.swatch.on{border-color:var(--orange);background:var(--orange-soft);box-shadow:inset 0 0 0 1px var(--orange)}
 .swatch i{width:38px;height:38px;border-radius:50%;border:2px solid #bbb;display:block;flex:none}.swatch small{display:block;color:var(--mut);font-weight:500;font-size:.72rem}.swatch.static{cursor:default}.swatch.pick input{position:absolute;inset:0;opacity:0;width:100%;height:100%;cursor:pointer}
@@ -189,7 +190,7 @@ body[data-route="estimate-present"] main{max-width:none;padding:0 .35rem calc(96
 .ov-controls b,.edit>b,.cols2>div>b{display:block;margin:.7rem 0 .25rem;color:var(--navy)}.ov-controls .row{margin-bottom:.4rem}
 .sheet table tr.sub td{color:#000}
 .grid3>*,.grid2>*,.field,.field input,.row>input{min-width:0}
-.calc-milgard .chip.pick.on{background:var(--blue);color:#fff;border-color:var(--blue)}
+.calc-milgard .chip.pick.on,.calc .chip.pick.on{background:var(--blue);color:#fff;border-color:var(--blue)}
 .calc-milgard .labor-boxes,.labor-boxes{display:flex;flex-wrap:wrap;gap:.5rem;margin:.35rem 0 .6rem}
 .calc-milgard .labor-box,.labor-box{flex:1 1 140px;border:1.5px solid var(--navy);background:#fff;color:var(--navy);border-radius:12px;padding:.65rem .55rem;min-height:48px;font:inherit;font-weight:700;font-size:.82rem;cursor:pointer;line-height:1.2;text-align:center}
 .calc-milgard .labor-box small,.labor-box small{display:block;font-weight:600;margin-top:.15rem}

@@ -1,6 +1,6 @@
 // Client quote wording: glass package, frame, and selected options. No network.
 import { readFileSync } from 'node:fs';
-import { data, settings, quoteLine, glassPackageName } from '../js/core.js';
+import { data, settings, quoteLine, glassPackageName, typeName } from '../js/core.js';
 import { ELEVATION_BOX, elevationModel } from '../js/pdf.js';
 
 const read = (name) => JSON.parse(readFileSync(new URL('../data/' + name, import.meta.url), 'utf8'));
@@ -27,6 +27,32 @@ const kitchen = quoteLine({
   install: { frameType: 'zbar' }, options: ['screen'], addons: [],
 });
 eq(kitchen.title, 'Milgard V300 Horizontal Slider', 'milgard title');
+eq(typeName('hslider'), 'Horizontal Slider', 'stored style name');
+eq(typeName('hslider', 'code'), 'XO', 'slider code');
+eq(typeName('xox', 'code'), 'XOX', 'three-lite code');
+eq(typeName('vslider', 'code'), 'SH', 'single hung code');
+eq(typeName('dshung', 'code'), 'DSH', 'double single hung code');
+eq(typeName('twin_vslider', 'code'), 'DSH', 'andersen twin hung code');
+eq(typeName('picture', 'code'), 'PW', 'picture code');
+eq(typeName('casement', 'code'), 'CS', 'casement code');
+eq(typeName('dcasement', 'code'), 'DCS', 'double casement code');
+eq(typeName('twin_casement', 'code'), 'DCS', 'twin casement code');
+eq(typeName('awning', 'code'), 'AWN', 'awning code');
+eq(typeName('arch_xo', 'code'), 'ARCH/XO', 'arch slider code');
+eq(typeName('arch_xox', 'code'), 'ARCH/XOX', 'arch xox code');
+eq(typeName('arch_sh', 'code'), 'ARCH/SH', 'arch hung code');
+eq(typeName('arch_hr', 'code'), 'HR/SH', 'half-round code');
+eq(typeName('specialty_arch', 'code'), 'ARCH', 'equal-leg arch code');
+eq(typeName('arch', 'code'), 'ARCH', 'older arch alias');
+eq(typeName('archtop', 'code'), 'ARCH', 'equal-leg arch top code');
+eq(typeName('arch_over_xo', 'code'), 'ARCH+XO', 'arch over xo code');
+eq(typeName('arch_over_xox', 'code'), 'ARCH+XOX', 'arch over xox code');
+eq(typeName('hvb', 'code'), 'PW/AWN', 'half vent code');
+eq(typeName('2panel', 'code'), '2-Panel Sliding Door (OX/XO)', 'door names stay words');
+eq(typeName('custom_supplier', 'code'), 'Custom unit (enter supplier price)', 'custom unit stays words');
+eq(typeName('hslider', 'hint'), '', 'standard codes have no subtitle');
+eq(typeName('arch_over_xo', 'hint'), 'Arch over XO', 'arch-over needs a subtitle');
+eq(typeName('arch_hr', 'hint'), 'Half-round', 'half-round needs a subtitle');
 eq(kitchen.location, 'Kitchen', 'location');
 eq(kitchen.size, '45″ × 37¾″', 'size');
 has(kitchen.details, 'White / White', 'color');
