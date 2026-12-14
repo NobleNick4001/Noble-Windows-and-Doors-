@@ -11,6 +11,8 @@
 <div id="root"></div>
 <script type="module">
 import { render } from '/js/pages/overlay.js';
+import { renderWindowRaster } from '/js/overlay-render.js';
+window.renderWindowRaster = renderWindowRaster;
 render(document.getElementById('root'));
 </script>
 </body>

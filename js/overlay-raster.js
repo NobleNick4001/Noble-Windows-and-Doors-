@@ -484,7 +484,7 @@ function fillBar(img, x, y, w, h, rgb) {
     for (let xx = x0; xx < x1; xx++) put(img, img.width, xx, yy, rgb, 255);
   }
 }
-function paintBars(img, pane, grids, barPx, prairie, rgb) {
+function paintBars(img, pane, grids, barPx, prairie, rgb, alignY) {
   const { x, y, w, h } = pane;
   if (w < 8 || h < 8 || !rgb) return;
   const thick = Math.max(2, Math.min(barPx, Math.round(Math.min(w, h) * 0.045)));
@@ -497,23 +497,54 @@ function paintBars(img, pane, grids, barPx, prairie, rgb) {
     fillBar(img, x + w - ix - thick, y + iy, thick, h - 2 * iy, rgb);
     return;
   }
-  fillBar(img, x + (w - thick) / 2, y, thick, h, rgb);
-  fillBar(img, x, y + (h - thick) / 2, w, thick, rgb);
+  const vx = x + Math.round((w - thick) / 2);
+  const hy = alignY == null ? y + Math.round((h - thick) / 2) : Math.round(alignY - thick / 2);
+  fillBar(img, vx, y, thick, h, rgb);
+  fillBar(img, x, Math.max(y, Math.min(y + h - thick, hy)), w, thick, rgb);
 }
-function opaqueRuns(source, fixed, axis) {
-  const runs = [];
-  let start = -1;
-  const n = axis === 'x' ? source.width : source.height;
-  for (let i = 0; i < n; i++) {
-    const x = axis === 'x' ? i : fixed;
-    const y = axis === 'x' ? fixed : i;
-    const a = source.data[(y * source.width + x) * 4 + 3];
-    if (a >= 200 && start < 0) start = i;
-    else if (a < 200 && start >= 0) { runs.push([start, i]); start = -1; }
+function opaqueAt(source, x, y) {
+  if (x < 0 || y < 0 || x >= source.width || y >= source.height) return false;
+  return source.data[(y * source.width + x) * 4 + 3] >= 200;
+}
+function medianNum(vals) {
+  const s = vals.filter((v) => v > 1).sort((a, b) => a - b);
+  return s.length ? s[Math.floor(s.length / 2)] : 8;
+}
+function borderOf(source) {
+  const w = source.width;
+  const h = source.height;
+  const lefts = [];
+  const rights = [];
+  const tops = [];
+  const bots = [];
+  for (let i = 0; i < 16; i++) {
+    const y = Math.floor(h * (0.22 + 0.56 * i / 15));
+    let x = 0;
+    while (x < w * 0.42 && opaqueAt(source, x, y)) x++;
+    lefts.push(x);
+    let n = 0;
+    x = w - 1;
+    while (n < w * 0.42 && opaqueAt(source, x, y)) { x--; n++; }
+    rights.push(n);
   }
-  if (start >= 0) runs.push([start, n]);
-  return runs;
+  for (const t of [0.18, 0.28, 0.72, 0.82]) {
+    const x = Math.floor(w * t);
+    let y = 0;
+    while (y < h * 0.42 && opaqueAt(source, x, y)) y++;
+    tops.push(y);
+    let n = 0;
+    y = h - 1;
+    while (n < h * 0.42 && opaqueAt(source, x, y)) { y--; n++; }
+    bots.push(n);
+  }
+  return {
+    left: Math.max(4, Math.min(medianNum(lefts), Math.floor(w * 0.22))),
+    right: Math.max(4, Math.min(medianNum(rights), Math.floor(w * 0.22))),
+    top: Math.max(4, Math.min(medianNum(tops), Math.floor(h * 0.22))),
+    bottom: Math.max(4, Math.min(medianNum(bots), Math.floor(h * 0.22))),
+  };
 }
+function lumOf(p) { return (p[0] + p[1] + p[2]) / 3; }
 function averageStrip(source, x0, x1, y0, y1, across) {
   const n = Math.max(1, across === 'x' ? x1 - x0 : y1 - y0);
   const acc = Array.from({ length: n }, () => [0, 0, 0, 0]);
@@ -532,6 +563,20 @@ function averageStrip(source, x0, x1, y0, y1, across) {
   }
   return acc.map((a) => (a[3] ? [a[0] / a[3], a[1] / a[3], a[2] / a[3], 255] : null)).filter(Boolean);
 }
+function trimDarkHole(profile) {
+  if (profile.length < 6) return profile;
+  const lums = profile.map(lumOf);
+  const sorted = lums.slice().sort((a, b) => a - b);
+  const med = sorted[Math.floor(sorted.length / 2)] || 1;
+  let seen = false;
+  const out = [];
+  for (let i = 0; i < profile.length; i++) {
+    if (lums[i] > med * 0.78) seen = true;
+    else if (seen && lums[i] < med * 0.35) break;
+    out.push(profile[i]);
+  }
+  return out.length >= 4 ? out : profile;
+}
 function resampleStrip(profile, len) {
   if (!profile.length || len < 1) return [];
   const out = [];
@@ -544,26 +589,82 @@ function resampleStrip(profile, len) {
   }
   return out;
 }
+function paintMember(img, x, y, length, thick, profile, along, fromOuter) {
+  const prof = resampleStrip(profile, thick);
+  if (!prof.length) return;
+  for (let i = 0; i < thick; i++) {
+    const p = prof[Math.min(prof.length - 1, i)];
+    const at = fromOuter === 'end' ? thick - 1 - i : i;
+    if (along === 'x') {
+      const yy = y + at;
+      for (let k = 0; k < length; k++) put(img, img.width, x + k, yy, p, 255);
+    } else {
+      const xx = x + at;
+      for (let k = 0; k < length; k++) put(img, img.width, xx, y + k, p, 255);
+    }
+  }
+}
+function trimOuterJunk(profile) {
+  if (profile.length < 6) return profile;
+  const lums = profile.map(lumOf);
+  const sorted = lums.slice().sort((a, b) => a - b);
+  const med = sorted[Math.floor(sorted.length * 0.65)] || 1;
+  let i = 0;
+  while (i < profile.length - 4 && lums[i] < med * 0.62) i++;
+  return i ? profile.slice(i) : profile;
+}
+function stampCorner(img, dx, dy, size, source, sx, sy, sw, sh) {
+  if (sw < 2 || sh < 2 || size < 2) return;
+  const side = Math.min(sw, sh);
+  const csx = sx > source.width / 2 ? sx + sw - side : sx;
+  const csy = sy > source.height / 2 ? sy + sh - side : sy;
+  const s = size / side;
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      const p = sample(source, csx + (x + 0.5) / s, csy + (y + 0.5) / s);
+      if (p[3] < 200) continue;
+      put(img, img.width, dx + x, dy + y, p, 255);
+    }
+  }
+}
 function paintMaster(img, source, box) {
   const g = source.guide || {};
-  const f = g.framePx || {};
   const { ox, oy, fw, fh, ppi, lay, lipPx, type } = box;
   const face = (g.frameMedian && g.frameMedian.length === 3) ? g.frameMedian : [180, 180, 176];
-  const yMid = Math.max(0, Math.min(source.height - 1, Math.round(source.height * 0.5)));
-  const xMid = Math.max(0, Math.min(source.width - 1, Math.round(source.width * 0.5)));
-  const rowRuns = opaqueRuns(source, yMid, 'x');
-  const colRuns = opaqueRuns(source, xMid, 'y');
-  let left = Number(f.left) || (rowRuns[0] ? rowRuns[0][1] - rowRuns[0][0] : 8);
-  let right = Number(f.right) || (rowRuns.length ? rowRuns[rowRuns.length - 1][1] - rowRuns[rowRuns.length - 1][0] : 8);
-  left = Math.max(2, Math.min(left, Math.floor(source.width * 0.4)));
-  right = Math.max(2, Math.min(right, Math.floor(source.width * 0.4)));
-  const band = Math.max(4, Math.min(Math.round(lay.sight * ppi), Math.floor(Math.min(fw, fh) * 0.22)));
-  const y0 = Math.round(source.height * 0.34);
-  const y1 = Math.round(source.height * 0.66);
-  let profile = averageStrip(source, 1, Math.max(3, left - 1), y0, y1, 'x');
-  if (profile.length < 3) profile = averageStrip(source, 0, left, y0, y1, 'x');
-  profile = resampleStrip(profile, band);
-  if (profile.length < band) profile = Array.from({ length: band }, () => [face[0], face[1], face[2], 255]);
+  const edge = borderOf(source);
+  const band = Math.max(6, Math.min(Math.round(lay.sight * ppi), Math.floor(Math.min(fw, fh) * 0.28)));
+  const yA = Math.round(source.height * 0.4);
+  const yB = Math.round(source.height * 0.6);
+  const leftProf = trimDarkHole(averageStrip(source, 0, edge.left, yA, yB, 'x'));
+  let rightProf = trimDarkHole(averageStrip(source, source.width - edge.right, source.width, yA, yB, 'x'));
+  rightProf.reverse();
+  const headXs = [0.2, 0.32, 0.68, 0.8].map((t) => Math.floor(source.width * t));
+  let headProf = [];
+  let headScore = -1;
+  for (const x of headXs) {
+    const prof = averageStrip(source, x, x + 3, 0, edge.top, 'y');
+    const lums = prof.map(lumOf);
+    const score = lums.length ? Math.min(...lums) : 0;
+    if (score > headScore) { headScore = score; headProf = prof; }
+  }
+  headProf = trimDarkHole(trimOuterJunk(headProf));
+  const sillXs = [0.22, 0.35, 0.65, 0.78].map((t) => Math.floor(source.width * t));
+  let sillProf = [];
+  let sillScore = -1;
+  for (const x of sillXs) {
+    const prof = averageStrip(source, x, x + 3, source.height - edge.bottom, source.height, 'y');
+    const lums = prof.map(lumOf);
+    const score = lums.length ? Math.min(...lums) : 0;
+    if (score > sillScore) { sillScore = score; sillProf = prof; }
+  }
+  sillProf.reverse();
+  sillProf = trimDarkHole(trimOuterJunk(sillProf));
+  const flat = [face[0], face[1], face[2], 255];
+  if (leftProf.length < 3) leftProf = [flat, flat, flat, flat];
+  if (rightProf.length < 3) rightProf = leftProf.slice();
+  const refLum = leftProf.reduce((s, p) => s + lumOf(p), 0) / leftProf.length || 1;
+  if (headProf.length < 3 || headProf.reduce((s, p) => s + lumOf(p), 0) / headProf.length < refLum * 0.55) headProf = leftProf.slice();
+  if (sillProf.length < 3 || sillProf.reduce((s, p) => s + lumOf(p), 0) / sillProf.length < refLum * 0.72) sillProf = leftProf.slice();
   if (lipPx > 1) {
     for (let y = -lipPx; y < fh + lipPx; y++) {
       for (let x = -lipPx; x < fw + lipPx; x++) {
@@ -572,57 +673,79 @@ function paintMaster(img, source, box) {
       }
     }
   }
-  for (let y = 0; y < fh; y++) {
-    for (let x = 0; x < fw; x++) {
-      const d = Math.min(x, y, fw - 1 - x, fh - 1 - y);
-      if (d >= band) continue;
-      put(img, img.width, ox + x, oy + y, profile[d], 255);
+  paintMember(img, ox, oy, fw, band, headProf, 'x', 'start');
+  paintMember(img, ox, oy + fh - band, fw, band, sillProf, 'x', 'end');
+  paintMember(img, ox, oy, fh, band, leftProf, 'y', 'start');
+  paintMember(img, ox + fw - band, oy, fh, band, rightProf, 'y', 'end');
+  const cs = Math.max(4, Math.round(band * 0.55));
+  const corners = [
+    [0, 0, 0, 0, edge.left, edge.top],
+    [fw - cs, 0, source.width - edge.right, 0, edge.right, edge.top],
+    [fw - cs, fh - cs, source.width - edge.right, source.height - edge.bottom, edge.right, edge.bottom],
+    [0, fh - cs, 0, source.height - edge.bottom, edge.left, edge.bottom],
+  ];
+  for (const c of corners) {
+    let n = 0;
+    let sum = 0;
+    const step = Math.max(1, Math.floor(Math.min(c[4], c[5]) / 4));
+    for (let y = 0; y < c[5]; y += step) {
+      for (let x = 0; x < c[4]; x += step) {
+        const p = sample(source, c[2] + x, c[3] + y);
+        if (p[3] < 200) continue;
+        sum += lumOf(p);
+        n++;
+      }
     }
+    if (n && sum / n < refLum * 0.62) continue;
+    stampCorner(img, ox + c[0], oy + c[1], cs, source, c[2], c[3], c[4], c[5]);
   }
-  const meetPx = Math.max(3, Math.round(lay.meet * ppi));
+  const meetPx = Math.max(4, Math.round(lay.meet * ppi));
   const panes = [];
   const innerX0 = band;
   const innerY0 = band;
   const innerX1 = fw - band;
   const innerY1 = fh - band;
   if (type === 'hslider' && innerX1 - innerX0 > meetPx + 8) {
-    let stile = (g.meetingStileXPx || []).find((p) => p && p[1] > p[0] + 1);
+    let stile = (g.meetingStileXPx || []).find((p) => p && p[1] > p[0] + 2);
     if (!stile) {
-      const inner = rowRuns.filter((r) => r[0] >= left + 2 && r[1] <= source.width - right - 2 && r[1] - r[0] >= 3 && r[1] - r[0] < source.width * 0.28);
-      inner.sort((a, b) => Math.abs((a[0] + a[1]) / 2 - source.width / 2) - Math.abs((b[0] + b[1]) / 2 - source.width / 2));
-      stile = inner[0] || null;
+      const y = Math.floor(source.height * 0.5);
+      const runs = [];
+      let start = -1;
+      for (let x = edge.left + 2; x < source.width - edge.right - 2; x++) {
+        const on = opaqueAt(source, x, y);
+        if (on && start < 0) start = x;
+        else if (!on && start >= 0) { runs.push([start, x]); start = -1; }
+      }
+      if (start >= 0) runs.push([start, source.width - edge.right]);
+      runs.sort((a, b) => Math.abs((a[0] + a[1]) / 2 - source.width / 2) - Math.abs((b[0] + b[1]) / 2 - source.width / 2));
+      stile = runs.find((r) => r[1] - r[0] >= 3 && r[1] - r[0] < source.width * 0.25) || null;
     }
-    let stileProf = null;
-    if (stile) stileProf = resampleStrip(averageStrip(source, stile[0], stile[1], y0, y1, 'x'), meetPx);
-    if (!stileProf || stileProf.length < meetPx) {
-      const mid = profile[Math.min(profile.length - 1, Math.max(0, Math.round(profile.length * 0.62)))];
-      stileProf = Array.from({ length: meetPx }, () => mid);
-    }
+    let stileProf = stile ? averageStrip(source, stile[0], stile[1], yA, yB, 'x') : [];
+    if (stileProf.length < 3) stileProf = leftProf.slice(Math.floor(leftProf.length * 0.25));
     const x0 = Math.round((fw - meetPx) / 2);
-    for (let y = innerY0; y < innerY1; y++) {
-      for (let i = 0; i < meetPx; i++) put(img, img.width, ox + x0 + i, oy + y, stileProf[i], 255);
-    }
+    paintMember(img, ox + x0, oy + innerY0 - 1, innerY1 - innerY0 + 2, meetPx, stileProf, 'y', 'start');
     panes.push({ x: ox + innerX0, y: oy + innerY0, w: x0 - innerX0, h: innerY1 - innerY0 });
     panes.push({ x: ox + x0 + meetPx, y: oy + innerY0, w: innerX1 - (x0 + meetPx), h: innerY1 - innerY0 });
   } else if (type === 'vslider' && innerY1 - innerY0 > meetPx + 8) {
-    let rail = (g.meetingRailYPx || []).find((p) => p && p[1] > p[0] + 1);
+    let rail = (g.meetingRailYPx || []).find((p) => p && p[1] > p[0] + 2);
     if (!rail) {
-      const inner = colRuns.filter((r) => r[0] >= 8 && r[1] <= source.height - 8 && r[1] - r[0] >= 3 && r[1] - r[0] < source.height * 0.28);
-      inner.sort((a, b) => Math.abs((a[0] + a[1]) / 2 - source.height / 2) - Math.abs((b[0] + b[1]) / 2 - source.height / 2));
-      rail = inner[0] || null;
+      const x = Math.floor(source.width * 0.35);
+      const runs = [];
+      let start = -1;
+      for (let y = edge.top + 2; y < source.height - edge.bottom - 2; y++) {
+        const on = opaqueAt(source, x, y);
+        if (on && start < 0) start = y;
+        else if (!on && start >= 0) { runs.push([start, y]); start = -1; }
+      }
+      runs.sort((a, b) => Math.abs((a[0] + a[1]) / 2 - source.height / 2) - Math.abs((b[0] + b[1]) / 2 - source.height / 2));
+      rail = runs.find((r) => r[1] - r[0] >= 3 && r[1] - r[0] < source.height * 0.22) || null;
     }
-    let railProf = null;
-    if (rail) railProf = resampleStrip(averageStrip(source, Math.round(source.width * 0.3), Math.round(source.width * 0.7), rail[0], rail[1], 'y'), meetPx);
-    if (!railProf || railProf.length < meetPx) {
-      const mid = profile[Math.min(profile.length - 1, Math.max(0, Math.round(profile.length * 0.62)))];
-      railProf = Array.from({ length: meetPx }, () => mid);
-    }
-    const yA = Math.round((fh - meetPx) / 2);
-    for (let x = innerX0; x < innerX1; x++) {
-      for (let i = 0; i < meetPx; i++) put(img, img.width, ox + x, oy + yA + i, railProf[i], 255);
-    }
-    panes.push({ x: ox + innerX0, y: oy + innerY0, w: innerX1 - innerX0, h: yA - innerY0 });
-    panes.push({ x: ox + innerX0, y: oy + yA + meetPx, w: innerX1 - innerX0, h: innerY1 - (yA + meetPx) });
+    let railProf = rail ? averageStrip(source, Math.round(source.width * 0.25), Math.round(source.width * 0.75), rail[0], rail[1], 'y') : [];
+    if (railProf.length < 3) railProf = headProf.slice();
+    const y0 = Math.round((fh - meetPx) / 2);
+    paintMember(img, ox + innerX0 - 1, oy + y0, innerX1 - innerX0 + 2, meetPx, railProf, 'x', 'start');
+    panes.push({ x: ox + innerX0, y: oy + innerY0, w: innerX1 - innerX0, h: y0 - innerY0 });
+    panes.push({ x: ox + innerX0, y: oy + y0 + meetPx, w: innerX1 - innerX0, h: innerY1 - (y0 + meetPx) });
   } else {
     panes.push({ x: ox + innerX0, y: oy + innerY0, w: Math.max(2, innerX1 - innerX0), h: Math.max(2, innerY1 - innerY0) });
   }
@@ -681,9 +804,12 @@ export function renderWindowRaster(specs, opts, source, env = {}) {
       panes.push({ x: ox + sight, y: oy + sight, w: fw - 2 * sight, h: fh - 2 * sight });
     }
   }
+  const sharedBarY = panes.length
+    ? (Math.min(...panes.map((p) => p.y)) + Math.max(...panes.map((p) => p.y + p.h))) / 2
+    : null;
   for (const pane of panes) {
     if (hideOld) paintDarken(img, pane);
-    if (opts.grids) paintBars(img, pane, opts.grids, bar, prairie, face);
+    if (opts.grids) paintBars(img, pane, opts.grids, bar, prairie, face, sharedBarY);
   }
 
   const outerX = ox - lipPx;

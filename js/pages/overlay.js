@@ -406,9 +406,9 @@ export function render(root) {
   function placeFresh() {
     if (!S.photo) return;
     const wIn = Number(S.w) || 36;
-    S.pxPerIn = (S.photo.width * 0.62) / wIn;
+    S.pxPerIn = (S.photo.width * 0.8) / wIn;
     S.cx = S.photo.width * 0.5;
-    S.cy = S.photo.height * 0.48;
+    S.cy = S.photo.height * 0.5;
     S.rot = 0;
   }
   function sample() {
@@ -746,6 +746,9 @@ export function render(root) {
           const n = Number(e.target.value);
           if (n > 0) S[key] = n;
           drawn.clear();
+          if (S.photo) S.pxPerIn = (S.photo.width * 0.8) / (Number(S.w) || 36);
+          const slider = document.getElementById('ov-scale');
+          if (slider) slider.value = String(Math.round(S.pxPerIn * 10) / 10);
           const read = document.getElementById('ov-size-read');
           if (read) read.textContent = trimNum(S.w) + ' × ' + trimNum(S.h) + ' in. Proportions stay locked.';
           draw();
@@ -762,7 +765,7 @@ export function render(root) {
         sizeField('ov-height', 'Height (in)', 'h')),
       h('p', { class: 'fine', id: 'ov-size-read' }, `${trimNum(S.w)} × ${trimNum(S.h)} in. Proportions stay locked.`),
       h('label', { class: 'field' }, h('span', { class: 'lbl' }, 'Scale'), h('input', {
-        type: 'range', id: 'ov-scale', min: '0.4', max: '20', step: '0.1', value: String(Math.round(S.pxPerIn * 10) / 10),
+        type: 'range', id: 'ov-scale', min: '0.4', max: '60', step: '0.1', value: String(Math.round(S.pxPerIn * 10) / 10),
         oninput: (e) => { S.pxPerIn = parseFloat(e.target.value); draw(); },
       })),
       h('label', { class: 'field' }, h('span', { class: 'lbl' }, 'Tilt'), h('input', {
