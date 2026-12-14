@@ -419,8 +419,8 @@ export function render(root) {
       S.type = 'hslider';
       S.color = 'adobe';
       S.frame = 'block';
-      S.w = 48;
-      S.h = 41;
+      S.w = 46.5;
+      S.h = 40;
       S.zbar = false;
       const sc = S.photo.width / (im.naturalWidth || im.width);
       const raw = [[97.7, 548.7], [558.5, 544.9], [562.2, 941], [101.4, 944.9]];
@@ -500,7 +500,7 @@ export function render(root) {
     S.rot = 0;
     const wIn = Number(S.w) || 36;
     const hIn = Number(S.h) || 48;
-    S.pxPerIn = Math.max(bw / wIn, bh / hIn) * 1.02;
+    S.pxPerIn = Math.max(bw / wIn, bh / hIn) * 1.03;
     syncRect();
   }
   function paintWindow(g, step) {
