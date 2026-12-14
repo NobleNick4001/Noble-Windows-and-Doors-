@@ -419,11 +419,12 @@ export function render(root) {
       S.type = 'hslider';
       S.color = 'adobe';
       S.frame = 'block';
-      S.w = 46.5;
-      S.h = 40;
+      S.w = 49.5;
+      S.h = 48.2;
       S.zbar = false;
       const sc = S.photo.width / (im.naturalWidth || im.width);
-      const raw = [[97.7, 548.7], [558.5, 544.9], [562.2, 941], [101.4, 944.9]];
+      // Outer frame, including the head casing. The stored glass corners sit inside this.
+      const raw = [[73, 478], [568, 478], [568, 960], [73, 960]];
       const xs = raw.map((p) => p[0] * sc);
       const ys = raw.map((p) => p[1] * sc);
       coverBox(Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys));
@@ -500,7 +501,7 @@ export function render(root) {
     S.rot = 0;
     const wIn = Number(S.w) || 36;
     const hIn = Number(S.h) || 48;
-    S.pxPerIn = Math.max(bw / wIn, bh / hIn) * 1.03;
+    S.pxPerIn = Math.max(bw / wIn, bh / hIn) * 1.038;
     syncRect();
   }
   function paintWindow(g, step) {
