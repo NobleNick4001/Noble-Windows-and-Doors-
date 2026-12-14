@@ -1,6 +1,6 @@
 import { h, toast, estimates, uid, typeName, grilleKind } from '../core.js';
 import {
-  renderWindowRaster, productFile, warp, outerQuad, coverOldFrame, coverVinylBleed, frameFaceFrom, estimateGlassQuads, usesDrawing, paintSampleHouse, sampleOpening,
+  renderWindowRaster, productFile, warp, outerQuad, coverWhiteFrame, frameFaceFrom, usesDrawing,
   specSeriesId, frameOffered, layoutWindow,
 } from '../overlay-render.js';
 
@@ -366,7 +366,7 @@ export function render(root) {
   const top = h('div', { class: 'row gap wrap' },
     h('button', { class: 'btn primary', id: 'ov-take', type: 'button', onclick: () => camIn.click() }, 'Take photo'),
     h('button', { class: 'btn', id: 'ov-choose', type: 'button', onclick: () => fileIn.click() }, 'Choose photo'),
-    h('button', { class: 'btn', id: 'ov-sample', type: 'button', onclick: sample }, 'Use sample photo'),
+    h('button', { class: 'btn', id: 'ov-sample', type: 'button', onclick: sample }, 'Use house photo'),
     fileIn, camIn);
   wrap.append(h('h1', {}, 'Window photo'), steps, top, h('div', { class: 'two ovtwo' }, h('div', {}, stage, empty), controls));
   root.replaceChildren(wrap);
@@ -412,29 +412,22 @@ export function render(root) {
     S.rot = 0;
   }
   function sample() {
-    const c = document.createElement('canvas');
-    c.width = 1600;
-    c.height = 1100;
-    paintSampleHouse(c.getContext('2d'), c.width, c.height);
     const im = new Image();
     im.onload = () => {
       setPhoto(im);
       S.series = 'V300';
       S.type = 'hslider';
-      S.color = 'white';
+      S.color = 'adobe';
       S.frame = 'block';
-      S.w = 70;
-      S.h = 40;
+      S.w = 48;
+      S.h = 56;
       S.zbar = false;
-      const open = sampleOpening(S.photo.width, S.photo.height);
-      const xs = open.map((p) => p.x);
-      const ys = open.map((p) => p.y);
-      coverBox(Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys));
+      coverBox(83, 163, 1142, 1387);
       draw();
       syncControls();
     };
-    im.src = c.toDataURL('image/jpeg', 0.85);
-    S.name = 'sample';
+    im.src = '/assets/gallery/milgard-v300-01.jpg';
+    S.name = 'stucco';
   }
 
   function layout() {
@@ -503,7 +496,7 @@ export function render(root) {
     S.rot = 0;
     const wIn = Number(S.w) || 36;
     const hIn = Number(S.h) || 48;
-    S.pxPerIn = Math.max(bw / wIn, bh / hIn) * 1.14;
+    S.pxPerIn = Math.max(bw / wIn, bh / hIn) * 1.02;
     syncRect();
   }
   function paintWindow(g, step) {
@@ -517,10 +510,10 @@ export function render(root) {
       warp(lg, made.canvas, quad, S.opacity, 1);
       const img = lg.getImageData(0, 0, layer.width, layer.height);
       const photoPx = g.getImageData(0, 0, g.canvas.width, g.canvas.height);
-      const glasses = estimateGlassQuads(photoPx.data, g.canvas.width, g.canvas.height, S.corners);
       const face = frameFaceFrom(img.data, layer.width, layer.height);
-      coverOldFrame(img.data, layer.width, layer.height, S.corners, glasses, face);
-      coverVinylBleed(img.data, photoPx.data, layer.width, layer.height, S.corners, face);
+      // The master glass is already clear. Paint only the old white frame that
+      // shows through it. The yard is not white, so the panes stay see-through.
+      coverWhiteFrame(img.data, photoPx.data, layer.width, layer.height, S.corners, face);
       lg.putImageData(img, 0, 0);
       g.drawImage(layer, 0, 0);
       return;

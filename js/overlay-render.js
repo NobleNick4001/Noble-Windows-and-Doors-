@@ -263,30 +263,26 @@ export function coverOldFrame(data, width, height, opening, glasses, face) {
   return { before, after };
 }
 
-export function coverVinylBleed(overlay, photo, width, height, opening, face) {
-  const q = quadOf(opening);
-  if (!q || !overlay || !photo) return;
-  const unit = [{ x: 0, y: 0 }, { x: 1, y: 0 }, { x: 1, y: 1 }, { x: 0, y: 1 }];
-  const H = homography(q, unit);
-  if (!H) return;
-  const rgb = (face && face.length === 3) ? face : [40, 40, 40];
+export function coverWhiteFrame(overlay, photo, width, height, opening, face) {
+  const open = quadOf(opening);
+  if (!open || !overlay || !photo) return;
+  const rgb = (face && face.length === 3) ? face : [180, 170, 155];
+  const holes = [];
   for (let y = 0; y < height; y++) {
     for (let x = 0; x < width; x++) {
       const i = (y * width + x) * 4;
       if (overlay[i + 3] >= 200) continue;
-      const p = { x: x + 0.5, y: y + 0.5 };
-      if (!inQuad(p, q)) continue;
-      const uv = mapPoint(H, p.x, p.y);
-      if (uv.x > 0.16 && uv.x < 0.84 && uv.y > 0.16 && uv.y < 0.84) continue;
+      if (!inQuad({ x: x + 0.5, y: y + 0.5 }, open)) continue;
       const r = photo[i];
       const g = photo[i + 1];
       const b = photo[i + 2];
       const lum = (r + g + b) / 3;
       const chroma = Math.max(r, g, b) - Math.min(r, g, b);
-      if (lum < 215 || chroma > 32) continue;
-      overlay[i] = rgb[0];
-      overlay[i + 1] = rgb[1];
-      overlay[i + 2] = rgb[2];
+      if (lum < 200 || chroma > 55) continue;
+      const scale = Math.max(0.55, Math.min(1.05, lum / 232));
+      overlay[i] = Math.max(0, Math.min(255, Math.round(rgb[0] * scale)));
+      overlay[i + 1] = Math.max(0, Math.min(255, Math.round(rgb[1] * scale)));
+      overlay[i + 2] = Math.max(0, Math.min(255, Math.round(rgb[2] * scale)));
       overlay[i + 3] = 255;
     }
   }
