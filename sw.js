@@ -26,6 +26,7 @@ self.addEventListener('install', (e) => {
       const masters = mastersRes.ok ? await mastersRes.json() : null;
       const masterFiles = (masters?.masters || []).map((m) => m.file).concat(Object.values(masters?.bars || {})).filter(Boolean);
       await Promise.all(masterFiles.map((file) => c.add(file).catch(() => {})));
+      await c.add('data/overlay/desert-reflection.webp').catch(() => {});
     } catch { /* a later visit stores each photo */ }
     await self.skipWaiting();
   })());

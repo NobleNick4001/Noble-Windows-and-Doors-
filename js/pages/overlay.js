@@ -68,6 +68,27 @@ function loadMasters() {
   return mastersPromise;
 }
 let mastersPromise = null;
+let desertPromise = null;
+let desertPixels = null;
+function loadDesert() {
+  if (!desertPromise) {
+    desertPromise = new Promise((resolve) => {
+      const im = new Image();
+      im.onload = () => {
+        const c = document.createElement('canvas');
+        c.width = im.naturalWidth;
+        c.height = im.naturalHeight;
+        const g = c.getContext('2d');
+        g.drawImage(im, 0, 0);
+        desertPixels = g.getImageData(0, 0, c.width, c.height);
+        resolve(desertPixels);
+      };
+      im.onerror = () => resolve(null);
+      im.src = 'data/overlay/desert-reflection.webp';
+    });
+  }
+  return desertPromise;
+}
 function loadSpecs() {
   if (!specsPromise) {
     specsPromise = fetch('data/overlay-specs.json').then((r) => {
@@ -504,37 +525,112 @@ export function render(root) {
     S.pxPerIn = Math.max(bw / wIn, bh / hIn) * 1.038;
     syncRect();
   }
-  function glassField(corners) {
-    const xs = corners.map((p) => p.x);
-    const ys = corners.map((p) => p.y);
-    const x0 = Math.max(0, Math.min(...xs));
-    const y0 = Math.max(0, Math.min(...ys));
-    const x1 = Math.min(S.photo.width, Math.max(...xs));
-    const y1 = Math.min(S.photo.height, Math.max(...ys));
-    const ww = Math.max(8, x1 - x0);
-    const hh = Math.max(8, y1 - y0);
-    const small = document.createElement('canvas');
-    small.width = 10;
-    small.height = 12;
-    const sg = small.getContext('2d');
-    const right = S.photo.width - x1 - 12;
-    const left = x0 - 12;
-    if (right > 36) {
-      const inset = right * 0.18;
-      sg.drawImage(S.photo, x1 + 12 + inset, y0 + hh * 0.06, Math.max(8, right - inset * 2), hh * 0.88, 0, 0, 10, 12);
-    } else if (left > 24) {
-      sg.drawImage(S.photo, 4, y0 + hh * 0.08, left * 0.7, hh * 0.84, 0, 0, 10, 12);
-    } else {
-      sg.drawImage(S.photo, x0, Math.max(0, y0 - hh * 0.35), ww, Math.max(8, hh * 0.35), 0, 0, 10, 12);
+  function ambientShade(corners) {
+    const x0 = Math.min(...corners.map((p) => p.x));
+    const y0 = Math.min(...corners.map((p) => p.y));
+    const x1 = Math.max(...corners.map((p) => p.x));
+    const y1 = Math.max(...corners.map((p) => p.y));
+    const c = document.createElement('canvas');
+    c.width = 16;
+    c.height = 10;
+    const g = c.getContext('2d');
+    const side = Math.min(48, Math.max(8, x0));
+    g.drawImage(S.photo, Math.max(0, x0 - side), y0, side, Math.max(8, y1 - y0), 0, 0, 8, 10);
+    const below = Math.min(48, Math.max(0, S.photo.height - y1));
+    if (below > 6) g.drawImage(S.photo, x0, y1, Math.max(8, x1 - x0), below, 8, 0, 8, 10);
+    const data = g.getImageData(0, 0, 16, 10).data;
+    let sum = 0;
+    let n = 0;
+    for (let i = 0; i < data.length; i += 16) {
+      const y = data[i] * 0.2126 + data[i + 1] * 0.7152 + data[i + 2] * 0.0722;
+      if (y < 25) continue;
+      sum += y;
+      n++;
     }
-    const big = document.createElement('canvas');
-    big.width = Math.max(8, Math.ceil(ww));
-    big.height = Math.max(8, Math.ceil(hh));
-    const bg = big.getContext('2d');
-    bg.imageSmoothingEnabled = true;
-    bg.imageSmoothingQuality = 'high';
-    bg.drawImage(small, 0, 0, big.width, big.height);
-    return { canvas: big, x0, y0 };
+    const luma = n ? sum / n : 150;
+    return Math.max(0.5, Math.min(1, luma / 210));
+  }
+  function sampleDesert(u, v) {
+    const src = desertPixels;
+    const w = src.width;
+    const h = src.height;
+    const x = Math.max(0, Math.min(w - 1.001, u * (w - 1)));
+    const y = Math.max(0, Math.min(h - 1.001, v * (h - 1)));
+    const x0 = Math.floor(x);
+    const y0 = Math.floor(y);
+    const tx = x - x0;
+    const ty = y - y0;
+    const d = src.data;
+    const row = w * 4;
+    const i00 = (y0 * w + x0) * 4;
+    const i10 = i00 + 4;
+    const i01 = i00 + row;
+    const i11 = i01 + 4;
+    const mix = (a, b, t) => a + (b - a) * t;
+    return [
+      mix(mix(d[i00], d[i10], tx), mix(d[i01], d[i11], tx), ty),
+      mix(mix(d[i00 + 1], d[i10 + 1], tx), mix(d[i01 + 1], d[i11 + 1], tx), ty),
+      mix(mix(d[i00 + 2], d[i10 + 2], tx), mix(d[i01 + 2], d[i11 + 2], tx), ty),
+    ];
+  }
+  function paintReflection(img) {
+    const q = S.corners;
+    const tl = q[0];
+    const ux = q[1].x - tl.x;
+    const uy = q[1].y - tl.y;
+    const vx = q[3].x - tl.x;
+    const vy = q[3].y - tl.y;
+    const ulen2 = ux * ux + uy * uy || 1;
+    const vlen2 = vx * vx + vy * vy || 1;
+    const shiftU = S.type === 'hslider' ? 6 / Math.sqrt(ulen2) : 0;
+    const shiftV = S.type === 'vslider' ? 6 / Math.sqrt(vlen2) : 0;
+    const shade = ambientShade(q);
+    const tint = [24, 38, 36];
+    const k = 0.44;
+    const d = img.data;
+    const w = img.width;
+    const hasDesert = !!desertPixels;
+    for (let y = 0; y < img.height; y++) {
+      for (let x = 0; x < w; x++) {
+        const i = (y * w + x) * 4;
+        if (d[i + 3] >= 20) continue;
+        if (!inQuad({ x: x + 0.5, y: y + 0.5 }, q)) continue;
+        const px = x + 0.5 - tl.x;
+        const py = y + 0.5 - tl.y;
+        let u = (px * ux + py * uy) / ulen2;
+        let v = (px * vx + py * vy) / vlen2;
+        if (u > 0.5) u += shiftU;
+        if (v > 0.5) v += shiftV;
+        u = Math.max(0, Math.min(1, u));
+        v = Math.max(0, Math.min(1, v));
+        let r = tint[0];
+        let g = tint[1];
+        let b = tint[2];
+        if (hasDesert) {
+          const lift = (0.68 + 0.48 * (1 - v)) * shade;
+          const src = sampleDesert(1 - u, v);
+          const l = src[0] * 0.2126 + src[1] * 0.7152 + src[2] * 0.0722;
+          const sat = 0.76;
+          const sr = (l + (src[0] - l) * sat) * lift;
+          const sg = (l + (src[1] - l) * sat) * lift;
+          const sb = (l + (src[2] - l) * sat) * lift;
+          const screen = (base, refl) => 255 - ((255 - base) * (255 - Math.max(0, Math.min(255, refl)))) / 255;
+          r = tint[0] * (1 - k) + screen(tint[0], sr) * k;
+          g = tint[1] * (1 - k) + screen(tint[1], sg) * k;
+          b = tint[2] * (1 - k) + screen(tint[2], sb) * k;
+          const diag = u * 0.62 + v * 0.38;
+          const band = Math.exp(-((diag - 0.36) * (diag - 0.36)) / 0.02);
+          const sheen = band * 11 * shade;
+          r += sheen;
+          g += sheen;
+          b += sheen * 0.92;
+        }
+        d[i] = Math.max(0, Math.min(255, Math.round(r)));
+        d[i + 1] = Math.max(0, Math.min(255, Math.round(g)));
+        d[i + 2] = Math.max(0, Math.min(255, Math.round(b)));
+        d[i + 3] = 255;
+      }
+    }
   }
   function paintWindow(g, step) {
     const made = ensureDrawn();
@@ -545,27 +641,7 @@ export function render(root) {
       const lg = layer.getContext('2d');
       warp(lg, made.canvas, outerQuad(S.corners, made.drawn), S.opacity, 1);
       const img = lg.getImageData(0, 0, layer.width, layer.height);
-      const blur = glassField(S.corners);
-      const sample = blur.canvas.getContext('2d').getImageData(0, 0, blur.canvas.width, blur.canvas.height);
-      const tint = [34, 48, 46];
-      const d = img.data;
-      const sd = sample.data;
-      const bw = blur.canvas.width;
-      const bh = blur.canvas.height;
-      for (let y = 0; y < layer.height; y++) {
-        for (let x = 0; x < layer.width; x++) {
-          const i = (y * layer.width + x) * 4;
-          if (d[i + 3] >= 20) continue;
-          if (!inQuad({ x: x + 0.5, y: y + 0.5 }, S.corners)) continue;
-          const sx = Math.max(0, Math.min(bw - 1, Math.round(x - blur.x0)));
-          const sy = Math.max(0, Math.min(bh - 1, Math.round(y - blur.y0)));
-          const j = (sy * bw + sx) * 4;
-          d[i] = Math.round(tint[0] * 0.84 + sd[j] * 0.16);
-          d[i + 1] = Math.round(tint[1] * 0.84 + sd[j + 1] * 0.16);
-          d[i + 2] = Math.round(tint[2] * 0.84 + sd[j + 2] * 0.16);
-          d[i + 3] = 255;
-        }
-      }
+      paintReflection(img);
       lg.putImageData(img, 0, 0);
       g.drawImage(layer, 0, 0);
       return;
@@ -996,7 +1072,7 @@ export function render(root) {
   }
 
   layout();
-  Promise.all([loadManifest().catch(() => null), loadSpecs().catch(() => null), loadMasters().catch(() => null)]).then(([manifest, specs, masters]) => {
+  Promise.all([loadManifest().catch(() => null), loadSpecs().catch(() => null), loadMasters().catch(() => null), loadDesert().catch(() => null)]).then(([manifest, specs, masters]) => {
     if (manifest) S.manifest = manifest;
     if (specs) S.specs = specs;
     if (masters) S.masters = masters;

@@ -22,3 +22,11 @@ Noble job photos in `assets/gallery/installed/` are exterior shots, not showroom
 IWC Ambassador 8200 (picture and horizontal slider, bronze) is in the picker. Sightlines are from the 8200 horizontal-sliding sheet: opening height is net frame height minus 3-1/2 inch, and the sheet calls the sightline even. The 3-lite photo (IMG 7238) has a bush across the lower right, so it is not a master. The sliding door (IMG 7240) is stored as `8900_hslider_bronze-anodized.webp` and is not drawn, because the overlay does not place patio doors.
 
 `V400Tuscany_stack_white.webp` is the picture-over-slider stack. The quote book has one V400 line, not a separate Tuscany series, so that photo is not used for the V400 slider.
+
+## Glass reflection
+
+`desert-reflection.webp` is the view reflected in the glass. It is one horizontal Arizona photo: blue sky, distant mountains, and saguaros, used across the whole window.
+
+Source: [Majestic Mountains and Saguaros in Tucson Desert](https://www.pexels.com/photo/majestic-mountains-and-saguaros-in-tucson-desert-37019457/) by Lindsey Willard, Tucson, Arizona.
+
+License: [Pexels License](https://www.pexels.com/license/). Free to use and modify, including in a product. Attribution is not required. The photo itself is not resold.
