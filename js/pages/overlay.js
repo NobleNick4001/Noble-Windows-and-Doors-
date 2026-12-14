@@ -1,6 +1,6 @@
 import { h, toast, estimates, uid, typeName, grilleKind } from '../core.js';
 import {
-  renderWindowRaster, productFile, warp, outerQuad, coverWhiteFrame, frameFaceFrom, usesDrawing,
+  renderWindowRaster, productFile, warp, outerQuad, usesDrawing,
   specSeriesId, frameOffered, layoutWindow,
 } from '../overlay-render.js';
 
@@ -420,14 +420,18 @@ export function render(root) {
       S.color = 'adobe';
       S.frame = 'block';
       S.w = 48;
-      S.h = 56;
+      S.h = 41;
       S.zbar = false;
-      coverBox(83, 163, 1142, 1387);
+      const sc = S.photo.width / (im.naturalWidth || im.width);
+      const raw = [[97.7, 548.7], [558.5, 544.9], [562.2, 941], [101.4, 944.9]];
+      const xs = raw.map((p) => p[0] * sc);
+      const ys = raw.map((p) => p[1] * sc);
+      coverBox(Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys));
       draw();
       syncControls();
     };
-    im.src = '/assets/gallery/milgard-v300-01.jpg';
-    S.name = 'stucco';
+    im.src = '/assets/gallery/milgard-v400-tuscany-02.jpg';
+    S.name = 'front';
   }
 
   function layout() {
@@ -502,20 +506,7 @@ export function render(root) {
   function paintWindow(g, step) {
     const made = ensureDrawn();
     if (made && S.corners) {
-      const quad = outerQuad(S.corners, made.drawn);
-      const layer = document.createElement('canvas');
-      layer.width = g.canvas.width;
-      layer.height = g.canvas.height;
-      const lg = layer.getContext('2d');
-      warp(lg, made.canvas, quad, S.opacity, 1);
-      const img = lg.getImageData(0, 0, layer.width, layer.height);
-      const photoPx = g.getImageData(0, 0, g.canvas.width, g.canvas.height);
-      const face = frameFaceFrom(img.data, layer.width, layer.height);
-      // The master glass is already clear. Paint only the old white frame that
-      // shows through it. The yard is not white, so the panes stay see-through.
-      coverWhiteFrame(img.data, photoPx.data, layer.width, layer.height, S.corners, face);
-      lg.putImageData(img, 0, 0);
-      g.drawImage(layer, 0, 0);
+      warp(g, made.canvas, outerQuad(S.corners, made.drawn), S.opacity, 1);
       return;
     }
     if (drawingOn()) return;
@@ -726,7 +717,7 @@ export function render(root) {
   function photoStep() {
     return [
       h('h3', {}, '1 · Photo'),
-      h('p', {}, 'Take the wall straight on if you can. A little angle is fine. Next you enter the size and drag the window into place.'),
+      h('p', {}, 'Stand straight in front of the window for the best fit. Next you enter the size and drag the window into place.'),
       S.photo ? h('button', { type: 'button', class: 'btn primary xl', onclick: () => { S.step = 2; syncControls(); } }, 'Next: size and place') : h('p', { class: 'ov-empty-note' }, 'No photo yet. Use the buttons above.'),
     ];
   }

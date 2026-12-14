@@ -263,31 +263,6 @@ export function coverOldFrame(data, width, height, opening, glasses, face) {
   return { before, after };
 }
 
-export function coverWhiteFrame(overlay, photo, width, height, opening, face) {
-  const open = quadOf(opening);
-  if (!open || !overlay || !photo) return;
-  const rgb = (face && face.length === 3) ? face : [180, 170, 155];
-  const holes = [];
-  for (let y = 0; y < height; y++) {
-    for (let x = 0; x < width; x++) {
-      const i = (y * width + x) * 4;
-      if (overlay[i + 3] >= 200) continue;
-      if (!inQuad({ x: x + 0.5, y: y + 0.5 }, open)) continue;
-      const r = photo[i];
-      const g = photo[i + 1];
-      const b = photo[i + 2];
-      const lum = (r + g + b) / 3;
-      const chroma = Math.max(r, g, b) - Math.min(r, g, b);
-      if (lum < 200 || chroma > 55) continue;
-      const scale = Math.max(0.55, Math.min(1.05, lum / 232));
-      overlay[i] = Math.max(0, Math.min(255, Math.round(rgb[0] * scale)));
-      overlay[i + 1] = Math.max(0, Math.min(255, Math.round(rgb[1] * scale)));
-      overlay[i + 2] = Math.max(0, Math.min(255, Math.round(rgb[2] * scale)));
-      overlay[i + 3] = 255;
-    }
-  }
-}
-
 export function frameFaceFrom(data, width, height) {
   const d = data;
   const bins = [0, 0, 0, 0];
