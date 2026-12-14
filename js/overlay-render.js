@@ -177,6 +177,14 @@ export function outerQuad(opening, drawn) {
   });
 }
 
+export function quadPoint(q, u, v) {
+  const topx = q[0].x * (1 - u) + q[1].x * u;
+  const topy = q[0].y * (1 - u) + q[1].y * u;
+  const botx = q[3].x * (1 - u) + q[2].x * u;
+  const boty = q[3].y * (1 - u) + q[2].y * u;
+  return { x: topx * (1 - v) + botx * v, y: topy * (1 - v) + boty * v };
+}
+
 function inQuad(p, q) {
   let inside = false;
   for (let i = 0, j = 3; i < 4; j = i++) {
@@ -185,6 +193,142 @@ function inQuad(p, q) {
     if ((a.y > p.y) !== (b.y > p.y) && p.x < ((b.x - a.x) * (p.y - a.y)) / (b.y - a.y) + a.x) inside = !inside;
   }
   return inside;
+}
+
+function quadOf(raw) {
+  if (!raw || raw.length !== 4) return null;
+  return raw.map((p) => (p.x != null ? p : { x: p[0], y: p[1] }));
+}
+
+export function oldFrameVisible(data, width, height, opening, glasses) {
+  const open = quadOf(opening);
+  const panes = (glasses || []).map(quadOf).filter(Boolean);
+  if (!open || !panes.length) return { frame: 0, visible: 0, ratio: 0 };
+  let frame = 0;
+  let visible = 0;
+  const d = data;
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      const p = { x: x + 0.5, y: y + 0.5 };
+      if (!inQuad(p, open)) continue;
+      if (panes.some((g) => inQuad(p, g))) continue;
+      frame++;
+      if (d[(y * width + x) * 4 + 3] < 200) visible++;
+    }
+  }
+  return { frame, visible, ratio: frame ? visible / frame : 0 };
+}
+
+function nearestFrame(d, width, height, x, y, face) {
+  const dirs = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]];
+  for (let r = 1; r <= 36; r++) {
+    for (let k = 0; k < dirs.length; k++) {
+      const xx = x + dirs[k][0] * r;
+      const yy = y + dirs[k][1] * r;
+      if (xx < 0 || yy < 0 || xx >= width || yy >= height) continue;
+      const i = (yy * width + xx) * 4;
+      if (d[i + 3] >= 220) return [d[i], d[i + 1], d[i + 2]];
+    }
+  }
+  return face;
+}
+
+export function coverOldFrame(data, width, height, opening, glasses, face) {
+  const before = oldFrameVisible(data, width, height, opening, glasses);
+  const fallback = (face && face.length === 3 ? face : [32, 32, 32]).map((v) => Math.max(0, Math.min(255, Math.round(Number(v)))));
+  const open = quadOf(opening);
+  const panes = (glasses || []).map(quadOf).filter(Boolean);
+  const d = data;
+  if (!open || !panes.length) return { before, after: before };
+  const holes = [];
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      const p = { x: x + 0.5, y: y + 0.5 };
+      if (!inQuad(p, open)) continue;
+      if (panes.some((g) => inQuad(p, g))) continue;
+      const i = (y * width + x) * 4;
+      if (d[i + 3] >= 200) continue;
+      holes.push(i, x, y);
+    }
+  }
+  for (let n = 0; n < holes.length; n += 3) {
+    const i = holes[n];
+    const rgb = nearestFrame(d, width, height, holes[n + 1], holes[n + 2], fallback);
+    d[i] = rgb[0];
+    d[i + 1] = rgb[1];
+    d[i + 2] = rgb[2];
+    d[i + 3] = 255;
+  }
+  const after = oldFrameVisible(data, width, height, opening, glasses);
+  return { before, after };
+}
+
+export function frameFaceFrom(data, width, height) {
+  const d = data;
+  const bins = [0, 0, 0, 0];
+  let n = 0;
+  const step = Math.max(1, Math.floor(Math.sqrt((width * height) / 4000)));
+  for (let y = 0; y < height; y += step) {
+    for (let x = 0; x < width; x += step) {
+      const i = (y * width + x) * 4;
+      if (d[i + 3] < 220) continue;
+      bins[0] += d[i]; bins[1] += d[i + 1]; bins[2] += d[i + 2]; n++;
+    }
+  }
+  if (!n) return [40, 40, 40];
+  return bins.slice(0, 3).map((v) => Math.round(v / n));
+}
+
+export function estimateGlassQuads(data, width, height, opening) {
+  const q = quadOf(opening);
+  if (!q || !data) return [];
+  const at = (x, y) => {
+    const xi = Math.max(0, Math.min(width - 1, Math.round(x)));
+    const yi = Math.max(0, Math.min(height - 1, Math.round(y)));
+    const i = (yi * width + xi) * 4;
+    return [data[i], data[i + 1], data[i + 2]];
+  };
+  const dist = (a, b) => Math.abs(a[0] - b[0]) + Math.abs(a[1] - b[1]) + Math.abs(a[2] - b[2]);
+  const edge = quadPoint(q, 0.015, 0.5);
+  const ref = at(edge.x, edge.y);
+  const like = (u, v) => dist(at(quadPoint(q, u, v).x, quadPoint(q, u, v).y), ref) < 78;
+  const walk = (fixed, axis, dir) => {
+    let t = dir > 0 ? 0 : 1;
+    let seen = 0;
+    for (let n = 0; n < 80; n++) {
+      const u = axis === 'u' ? t : fixed;
+      const v = axis === 'v' ? t : fixed;
+      if (!like(u, v)) {
+        if (seen > 1) return t;
+      } else seen++;
+      t += dir * 0.008;
+      if (t < 0 || t > 1) break;
+    }
+    return dir > 0 ? 0.1 : 0.9;
+  };
+  const u0 = Math.min(0.2, Math.max(0.04, walk(0.5, 'u', 1)));
+  const u1 = Math.max(0.8, Math.min(0.96, walk(0.5, 'u', -1)));
+  const v0 = Math.min(0.2, Math.max(0.04, walk(0.5, 'v', 1)));
+  const v1 = Math.max(0.8, Math.min(0.96, walk(0.5, 'v', -1)));
+  let stile = null;
+  let run = null;
+  for (let i = 0; i <= 80; i++) {
+    const u = u0 + (u1 - u0) * (i / 80);
+    const on = like(u, 0.5);
+    if (on && !run) run = [u, u];
+    else if (on && run) run[1] = u;
+    else if (!on && run) {
+      if (run[1] - run[0] > 0.015 && run[0] > u0 + 0.15 && run[1] < u1 - 0.15) stile = run;
+      run = null;
+    }
+  }
+  if (stile) {
+    return [
+      [quadPoint(q, u0, v0), quadPoint(q, stile[0], v0), quadPoint(q, stile[0], v1), quadPoint(q, u0, v1)],
+      [quadPoint(q, stile[1], v0), quadPoint(q, u1, v0), quadPoint(q, u1, v1), quadPoint(q, stile[1], v1)],
+    ];
+  }
+  return [[quadPoint(q, u0, v0), quadPoint(q, u1, v0), quadPoint(q, u1, v1), quadPoint(q, u0, v1)]];
 }
 
 export function warp(ctx, image, dst, alpha = 1, step = 1) {

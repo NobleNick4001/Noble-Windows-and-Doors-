@@ -28,7 +28,14 @@ async function shot(sel, file, pad = 8) {
 
 await page.setViewport({ width: 1280, height: 900, deviceScaleFactor: 1 });
 await page.goto('http://127.0.0.1:8765/tools/overlay-real.html', { waitUntil: 'networkidle0' });
-await page.waitForFunction(() => window.__overlayReady === true, { timeout: 120000 });
+await page.waitForFunction(() => window.__overlayReady === true && Array.isArray(window.__review), { timeout: 120000 });
+const review = await page.evaluate(() => window.__review);
+console.log(JSON.stringify(review, null, 2));
+const bad = review.filter((row) => row.corner > 2 || row.visible > 0);
+if (bad.length) {
+  console.error('REVIEW FAILED', JSON.stringify(bad));
+  process.exit(1);
+}
 await shot('#hero-v250-zbar', 'overlay-v250-xo-black-zbar.png');
 await shot('#hero-v400-adobe', 'overlay-v400-xo-adobe-grids.png');
 await shot('#hero-a100-sand', 'overlay-a100-sh-sandtone.png');

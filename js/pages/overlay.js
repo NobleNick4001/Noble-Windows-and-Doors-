@@ -1,6 +1,6 @@
 import { h, toast, estimates, uid, typeName, grilleKind } from '../core.js';
 import {
-  renderWindowRaster, productFile, warp, outerQuad, usesDrawing, paintSampleHouse, sampleOpening,
+  renderWindowRaster, productFile, warp, outerQuad, coverOldFrame, frameFaceFrom, estimateGlassQuads, usesDrawing, paintSampleHouse, sampleOpening,
   specSeriesId, frameOffered, layoutWindow,
 } from '../overlay-render.js';
 
@@ -469,7 +469,17 @@ export function render(root) {
     const made = ensureDrawn();
     if (made) {
       const quad = outerQuad(S.corners, made.drawn);
-      warp(g, made.canvas, quad, S.opacity, step);
+      const layer = document.createElement('canvas');
+      layer.width = g.canvas.width;
+      layer.height = g.canvas.height;
+      const lg = layer.getContext('2d');
+      warp(lg, made.canvas, quad, S.opacity, step);
+      const img = lg.getImageData(0, 0, layer.width, layer.height);
+      const photoPx = g.getImageData(0, 0, g.canvas.width, g.canvas.height);
+      const glasses = estimateGlassQuads(photoPx.data, g.canvas.width, g.canvas.height, S.corners);
+      coverOldFrame(img.data, layer.width, layer.height, S.corners, glasses, frameFaceFrom(img.data, layer.width, layer.height));
+      lg.putImageData(img, 0, 0);
+      g.drawImage(layer, 0, 0);
       return;
     }
     if (drawingOn()) return;

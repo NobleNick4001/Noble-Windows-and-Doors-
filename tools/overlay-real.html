@@ -25,7 +25,7 @@
   <script type="module">
     import { data, estimates } from '/js/core.js';
     import * as overlay from '/js/pages/overlay.js';
-    import { renderWindowRaster, productFile, warp, outerQuad, frameQuad, customerCaption } from '/js/overlay-render.js';
+    import { renderWindowRaster, productFile, warp, outerQuad, frameQuad, coverOldFrame, oldFrameVisible, frameFaceFrom, customerCaption } from '/js/overlay-render.js';
 
     const specs = await fetch('/data/overlay-specs.json').then((r) => r.json());
     const masterList = await fetch('/data/overlay/masters/manifest.json').then((r) => r.json());
@@ -79,13 +79,15 @@
       return { width: dw, height: dh, data };
     }
     const openingOf = (key) => demoCorners.photos[key].corners.map(([x, y]) => ({ x, y }));
+    const glassOf = (key) => (demoCorners.photos[key].glass || []).map((q) => q.map(([x, y]) => ({ x, y })));
+    const review = [];
     const jobs = [
       ['hero-v250-zbar', '/assets/gallery/milgard-v300-01.jpg', { series: 'V250', type: 'hslider', color: 'black', frame: 'zbar', widthIn: 60, heightIn: 36 }, 'v300-01', 'V250 XO black, real photo, Z-bar'],
-      ['hero-v400-adobe', '/assets/gallery/milgard-v400-tuscany-02.jpg', { series: 'V400', type: 'hslider', color: 'adobe', frame: 'block', widthIn: 60, heightIn: 36, grids: 'colonial' }, 'v400-left', 'V400 XO Adobe, one cross per sash'],
+      ['hero-v400-adobe', '/assets/gallery/milgard-v300-01.jpg', { series: 'V400', type: 'hslider', color: 'adobe', frame: 'block', widthIn: 72, heightIn: 48, grids: 'colonial' }, 'v300-01', 'V400 XO Adobe on the stucco house, one cross per sash'],
       ['hero-a100-sand', '/assets/gallery/andersen-100-01.jpg', { series: 'A100', type: 'vslider', color: 'sandtone', frame: 'stucco', widthIn: 36, heightIn: 60 }, 'a100-right', 'Andersen 100 single hung, Sandtone, stucco fin'],
       ['hero-a100-case', '/assets/gallery/milgard-v300-03.jpg', { series: 'A100', type: 'casement', color: 'black', frame: 'block', widthIn: 24, heightIn: 60 }, 'v303-lower', 'Andersen 100 casement, black, real photo'],
       ['hero-v300-xo', '/assets/gallery/installed/v300-xo-white-zbar.jpg', { series: 'V300', type: 'hslider', color: 'white', frame: 'zbar', widthIn: 60, heightIn: 48 }, 'v300-xo-zbar', 'V300 XO, white, Z-bar'],
-      ['hero-iwc-pw', '/assets/gallery/installed/iwc-8200-pw-bronze.jpg', { series: '8200', type: 'picture', color: 'bronze-anodized', frame: 'block', widthIn: 36, heightIn: 48 }, 'iwc-pw', 'IWC Ambassador 8200 picture, bronze'],
+      ['hero-iwc-pw', '/assets/gallery/milgard-v300-03.jpg', { series: '8200', type: 'picture', color: 'bronze-anodized', frame: 'block', widthIn: 30, heightIn: 48 }, 'v303-lower', 'IWC Ambassador picture on a different house'],
     ];
     const heroHost = document.getElementById('heroes');
     const sources = new Map();
@@ -100,20 +102,32 @@
       }
       return sources.get(file);
     }
-    async function place(photoUrl, opts, opening) {
+    async function place(photoUrl, opts, opening, glasses, id) {
       const photoIm = await loadImage(photoUrl);
       const photo = pixels(photoIm);
       const src = await sourceFor(opts);
       const made = renderWindowRaster(specs, opts, src, {});
       const landed = frameQuad(opening, made);
       const miss = landed.map((p, i) => Math.hypot(p.x - opening[i].x, p.y - opening[i].y));
-      if (miss.some((d) => d > 2)) throw new Error('frame quad off by ' + miss.map((d) => d.toFixed(2)).join(','));
-      const c = document.createElement('canvas');
-      c.width = made.pxW; c.height = made.pxH;
-      c.getContext('2d').putImageData(new ImageData(made.data, made.pxW, made.pxH), 0, 0);
-      const g = photo.ctx;
-      warp(g, c, outerQuad(opening, made), 1, 1);
-      return { photo: photo.canvas, made, flat: c, opening };
+      const corner = Math.max(...miss);
+      const flat = document.createElement('canvas');
+      flat.width = made.pxW; flat.height = made.pxH;
+      flat.getContext('2d').putImageData(new ImageData(made.data, made.pxW, made.pxH), 0, 0);
+      const layer = document.createElement('canvas');
+      layer.width = photo.width; layer.height = photo.height;
+      const lg = layer.getContext('2d');
+      warp(lg, flat, outerQuad(opening, made), 1, 1);
+      const img = lg.getImageData(0, 0, layer.width, layer.height);
+      const face = frameFaceFrom(img.data, layer.width, layer.height);
+      const covered = coverOldFrame(img.data, layer.width, layer.height, opening, glasses, face);
+      lg.putImageData(img, 0, 0);
+      photo.ctx.drawImage(layer, 0, 0);
+      const row = { id: id || '', corner, frame: covered.after.frame, visible: covered.after.visible, ratio: covered.after.ratio };
+      review.push(row);
+      if (corner > 2 || covered.after.visible > 0) {
+        console.error('review fail', row);
+      }
+      return { photo: photo.canvas, made, flat, opening, review: row };
     }
     function cornerSheet(photo, opening) {
       const sheet = document.createElement('canvas');
@@ -128,7 +142,7 @@
     }
     for (const [id, url, opts, key, cap] of jobs) {
       const opening = openingOf(key);
-      const { photo } = await place(url, opts, opening);
+      const { photo } = await place(url, opts, opening, glassOf(key), id);
       const fig = document.createElement('figure');
       fig.id = id;
       photo.style.maxWidth = '520px';
@@ -169,8 +183,9 @@
     }
     const frameHost = document.getElementById('frames');
     const house = openingOf('v300-01');
+    const houseGlass = glassOf('v300-01');
     for (const frame of ['block', 'zbar', 'stucco']) {
-      const { photo } = await place('/assets/gallery/milgard-v300-01.jpg', { series: 'V250', type: 'hslider', color: 'black', frame, widthIn: 60, heightIn: 36 }, house);
+      const { photo } = await place('/assets/gallery/milgard-v300-01.jpg', { series: 'V250', type: 'hslider', color: 'black', frame, widthIn: 60, heightIn: 36 }, house, houseGlass, 'frame-' + frame);
       const fig = document.createElement('figure');
       fig.id = 'frame-' + frame;
       const fc = document.createElement('figcaption');
@@ -181,7 +196,7 @@
     const cornerHost = document.getElementById('corner');
     for (const [id, url, opts, key, cap] of jobs) {
       const opening = openingOf(key);
-      const { photo } = await place(url, opts, opening);
+      const { photo } = await place(url, opts, opening, glassOf(key), 'corners-' + id);
       const fig = document.createElement('figure');
       fig.id = 'corners-' + id;
       const fc = document.createElement('figcaption');
@@ -190,11 +205,12 @@
       cornerHost.append(fig);
     }
 
-    const printed = await place('/assets/gallery/milgard-v300-01.jpg', jobs[0][2], openingOf(jobs[0][3]));
+    const printed = await place('/assets/gallery/milgard-v300-01.jpg', jobs[0][2], openingOf(jobs[0][3]), glassOf(jobs[0][3]), 'print');
     document.getElementById('print-img').src = printed.photo.toDataURL('image/jpeg', 0.85);
     document.getElementById('print-cap').textContent = customerCaption(specs, jobs[0][2]);
 
     overlay.render(document.getElementById('live'));
+    window.__review = review;
     window.__overlayReady = true;
   </script>
 </body>

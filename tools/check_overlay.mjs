@@ -1,7 +1,7 @@
 import { readFileSync, statSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { renderWindowRaster, analyzeProduct, visibleFace, layoutWindow, homography, mapPoint, usesDrawing, frameQuad } from '../js/overlay-render.js';
+import { renderWindowRaster, analyzeProduct, visibleFace, layoutWindow, homography, mapPoint, usesDrawing, frameQuad, coverOldFrame, oldFrameVisible } from '../js/overlay-render.js';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const read = (path) => readFileSync(join(root, path), 'utf8');
@@ -278,6 +278,19 @@ for (const [name, photo] of Object.entries(demo.photos)) {
   if (worst > 2) fail(name + ' projected quad is ' + worst.toFixed(2) + 'px off');
   else ok(name + ' quad within ' + worst.toFixed(2) + 'px');
 }
+
+const maskW = 40;
+const maskH = 40;
+const mask = new Uint8ClampedArray(maskW * maskH * 4);
+const ring = [{ x: 4, y: 4 }, { x: 36, y: 4 }, { x: 36, y: 36 }, { x: 4, y: 36 }];
+const hole = [{ x: 14, y: 14 }, { x: 26, y: 14 }, { x: 26, y: 26 }, { x: 14, y: 26 }];
+const painted = coverOldFrame(mask, maskW, maskH, ring, [hole], [10, 20, 30]);
+const left = oldFrameVisible(mask, maskW, maskH, ring, [hole]);
+if (left.visible !== 0) fail('old frame inside the opening should be covered, visible ' + left.visible);
+else if (mask[(8 * maskW + 8) * 4 + 3] < 200) fail('frame inpaint should be opaque');
+else if (mask[(20 * maskW + 20) * 4 + 3] !== 0) fail('true glass should stay clear');
+else if (mask[(8 * maskW + 8) * 4] !== 10 || mask[(8 * maskW + 8) * 4 + 1] !== 20) fail('inpaint should be the frame color');
+else ok('old frame mask is covered and glass stays clear');
 
 if (failed) {
   console.error(failed + ' failed');

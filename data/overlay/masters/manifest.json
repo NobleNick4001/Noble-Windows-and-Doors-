@@ -310,39 +310,39 @@
    "file": "data/overlay/masters/V400_hslider_adobe.webp",
    "candidate": false,
    "origin": "photo",
-   "widthPx": 1280,
-   "heightPx": 796,
+   "widthPx": 1174,
+   "heightPx": 760,
    "bandIn": 2.875,
    "includesFin": false,
    "note": "Noble showroom Milgard V400 XO slider, Adobe, with grids. This frame is the Adobe color sample.",
    "framePx": {
-    "left": 48,
-    "right": 48,
-    "top": 48,
-    "bottom": 48
+    "left": 28,
+    "right": 42,
+    "top": 28,
+    "bottom": 42
    },
    "glassRectsPx": [
     [
-     48,
-     48,
-     590,
-     748
+     28,
+     28,
+     568,
+     718
     ],
     [
-     603,
-     48,
-     1232,
-     748
+     592,
+     28,
+     1132,
+     718
     ]
    ],
    "meetingStileXPx": [
     [
-     590,
-     603
+     568,
+     592
     ]
    ],
    "meetingRailYPx": [],
-   "pixelsPerInch": 16.696,
+   "pixelsPerInch": 12.174,
    "frameMedian": [
     189,
     172,
@@ -989,43 +989,43 @@
    "file": "data/overlay/masters/V400_hslider_black.webp",
    "candidate": true,
    "origin": "recolor",
-   "widthPx": 1280,
-   "heightPx": 796,
+   "widthPx": 1174,
+   "heightPx": 760,
    "bandIn": 2.875,
    "includesFin": false,
    "note": "Recolor candidate of the real Adobe slider toward black.",
    "framePx": {
-    "left": 48,
-    "right": 48,
-    "top": 48,
-    "bottom": 48
+    "left": 28,
+    "right": 42,
+    "top": 28,
+    "bottom": 42
    },
    "glassRectsPx": [
     [
-     48,
-     48,
-     590,
-     748
+     28,
+     28,
+     568,
+     718
     ],
     [
-     603,
-     48,
-     1232,
-     748
+     592,
+     28,
+     1132,
+     718
     ]
    ],
    "meetingStileXPx": [
     [
-     590,
-     603
+     568,
+     592
     ]
    ],
    "meetingRailYPx": [],
-   "pixelsPerInch": 16.696,
+   "pixelsPerInch": 12.174,
    "frameMedian": [
-    73,
-    73,
-    76
+    26,
+    26,
+    26
    ],
    "recoloredFrom": "V400_hslider_adobe"
   },
@@ -1037,39 +1037,39 @@
    "file": "data/overlay/masters/V400_hslider_white.webp",
    "candidate": true,
    "origin": "recolor",
-   "widthPx": 1280,
-   "heightPx": 796,
+   "widthPx": 1174,
+   "heightPx": 760,
    "bandIn": 2.875,
    "includesFin": false,
    "note": "Recolor candidate of the real Adobe slider toward vinyl white.",
    "framePx": {
-    "left": 48,
-    "right": 48,
-    "top": 48,
-    "bottom": 48
+    "left": 28,
+    "right": 42,
+    "top": 28,
+    "bottom": 42
    },
    "glassRectsPx": [
     [
-     48,
-     48,
-     590,
-     748
+     28,
+     28,
+     568,
+     718
     ],
     [
-     603,
-     48,
-     1232,
-     748
+     592,
+     28,
+     1132,
+     718
     ]
    ],
    "meetingStileXPx": [
     [
-     590,
-     603
+     568,
+     592
     ]
    ],
    "meetingRailYPx": [],
-   "pixelsPerInch": 16.696,
+   "pixelsPerInch": 12.174,
    "frameMedian": [
     244,
     244,
