@@ -151,8 +151,9 @@ const aBlock = layoutWindow(specs, { series: 'A100', type: 'picture', frame: 'bl
 const aFin = layoutWindow(specs, { series: 'A100', type: 'picture', frame: 'stucco', widthIn: 48, heightIn: 36 });
 if (!(aFin.lip > 0 && aFin.outerW > aBlock.outerW)) fail('Andersen flush fin should lap outside the insert frame');
 else ok('Andersen flush fin lip ' + aFin.lip + ' in, sightline ' + aFin.sight + ' in');
-if (!page.includes('ov-loupe') || !page.includes('ov-lock') || !page.includes('ov-compare') || !page.includes('pick-frame-stucco')) fail('overlay page missing loupe, lock, compare, or stucco fin');
-else ok('placement loupe, size lock, before/after, and stucco fin are on the page');
+if (!page.includes('ov-width') || !page.includes('ov-height') || !page.includes('ov-scale') || !page.includes('ov-advanced')) fail('overlay page missing size, scale, or advanced placement');
+else if (!page.includes('ov-compare') || !page.includes('pick-frame-stucco') || !page.includes('ov-hide-old')) fail('overlay page missing compare, stucco fin, or glass darken');
+else ok('size-then-drag placement, before/after, and stucco fin are on the page');
 if (/replaceChildren\(\s*[^)]*\bnull\b/.test(page)) fail('null is still passed into replaceChildren');
 else ok('replaceChildren is not handed a null child');
 
@@ -164,8 +165,8 @@ else ok('4-corner homography');
 for (const needle of ['data/overlay-specs.json', 'js/overlay-render.js']) {
   if (!sw.includes(needle)) fail('service worker should precache ' + needle);
 }
-if (!sw.includes('nwd-sales-v88-placed-frames')) fail('cache should be v88');
-else ok('cache nwd-sales-v88-placed-frames');
+if (!sw.includes('nwd-sales-v89-overlay-drag')) fail('cache should be v89');
+else ok('cache nwd-sales-v89-overlay-drag');
 const face = visibleFace(specs, 'V300');
 const face4 = visibleFace(specs, 'V400');
 if (Math.abs(face.block - 2.5625) > 0.001) fail('V300 block face should be 2-9/16, got ' + face.block);
@@ -237,11 +238,24 @@ else ok('optional glass darken is a flat 13%');
 const gridded = renderWindowRaster(specs, { series: 'V400', type: 'hslider', color: 'adobe', frame: 'block', widthIn: 60, heightIn: 36, ppi: 8, grids: 'colonial' }, {
   width: w, height: h, data, guide: { ...guide, frameMedian: [189, 172, 154], meetingStileXPx: [[20, 28]] },
 }, {});
-const midY = Math.round((gridded.pad + 10) * gridded.ppi);
-const leftX = Math.round((gridded.pad + 8) * gridded.ppi);
-const centerX = Math.round((gridded.pad + 13) * gridded.ppi);
-const giBar = (midY * gridded.pxW + centerX) * 4;
-const giOpen = (midY * gridded.pxW + leftX) * 4;
+const gPpi = gridded.ppi;
+const gOx = Math.round((gridded.pad + gridded.layout.lip) * gPpi);
+const gOy = gOx;
+const gBand = Math.round(gridded.layout.sight * gPpi);
+const gMeet = Math.round(gridded.layout.meet * gPpi);
+const gFw = Math.round(gridded.layout.widthIn * gPpi);
+const gFh = Math.round(gridded.layout.heightIn * gPpi);
+const stileX = gOx + Math.round((gFw - gMeet) / 2);
+const paneX = gOx + gBand;
+const paneY = gOy + gBand;
+const paneW = stileX - paneX;
+const paneH = gFh - 2 * gBand;
+const barX = paneX + Math.round(paneW / 2);
+const barY = paneY + Math.round(paneH / 2);
+const openX = paneX + Math.round(paneW * 0.2);
+const openY = paneY + Math.round(paneH * 0.2);
+const giBar = (barY * gridded.pxW + barX) * 4;
+const giOpen = (openY * gridded.pxW + openX) * 4;
 if (gridded.data[giBar + 3] < 200) fail('colonial bar should cross the middle of each sash');
 else if (gridded.data[giOpen + 3] > 8) fail('colonial should be one cross, not a mesh');
 else ok('colonial grid is one cross per sash');
@@ -291,6 +305,32 @@ else if (mask[(8 * maskW + 8) * 4 + 3] < 200) fail('frame inpaint should be opaq
 else if (mask[(20 * maskW + 20) * 4 + 3] !== 0) fail('true glass should stay clear');
 else if (mask[(8 * maskW + 8) * 4] !== 10 || mask[(8 * maskW + 8) * 4 + 1] !== 20) fail('inpaint should be the frame color');
 else ok('old frame mask is covered and glass stays clear');
+
+const sized = renderWindowRaster(specs, { series: 'V300', type: 'hslider', color: 'adobe', frame: 'block', widthIn: 60, heightIn: 36, ppi: 8 }, {
+  width: w, height: h, data, guide: { ...guide, frameMedian: [189, 172, 154], meetingStileXPx: [[20, 28]] },
+}, {});
+const ratio = sized.frameRect.w / sized.frameRect.h;
+const want = 60 / 36;
+if (Math.abs(ratio - want) / want > 0.005) fail('rendered aspect ' + ratio.toFixed(4) + ' is off from 60/36');
+else ok('rendered aspect matches the entered size within 0.5%');
+const midRow = Math.round((sized.pad + sized.layout.lip + sized.layout.heightIn / 2) * sized.ppi);
+function memberWidths(drawn, y) {
+  const d = drawn.data;
+  let left = 0;
+  let right = 0;
+  for (let x = 0; x < drawn.pxW; x++) {
+    if (d[(y * drawn.pxW + x) * 4 + 3] > 200) left++;
+    else if (left) break;
+  }
+  for (let x = drawn.pxW - 1; x >= 0; x--) {
+    if (d[(y * drawn.pxW + x) * 4 + 3] > 200) right++;
+    else if (right) break;
+  }
+  return [left, right];
+}
+const [jambL, jambR] = memberWidths(sized, midRow);
+if (Math.abs(jambL - jambR) > 1) fail('left and right jambs differ: ' + jambL + ' vs ' + jambR);
+else ok('left and right jambs match (' + jambL + 'px)');
 
 if (failed) {
   console.error(failed + ' failed');

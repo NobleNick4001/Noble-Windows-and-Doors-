@@ -37,6 +37,11 @@ const S = {
   selected: 0,
   coarse: false,
   step: 1,
+  pxPerIn: 4,
+  rot: 0,
+  advanced: false,
+  cx: 0,
+  cy: 0,
 };
 const images = new Map();
 const drawn = new Map();
@@ -102,11 +107,11 @@ function masterRec() {
   return S.masters?.masters?.find((m) => m.series === id && m.style === S.type && m.color === S.color) || null;
 }
 function snap() {
-  if (drawingOn()) {
-    const s = S.specs.series[specSeriesId(S.series)];
-    if (s && !s.colors.includes(S.color)) S.color = s.colors[0];
-    if (s && !s.styles.includes(S.type)) S.type = s.styles[0];
-    if (!frameOffered(S.specs, S.series, S.frame)) S.frame = 'block';
+  const s = S.specs && S.specs.series[specSeriesId(S.series)];
+  if (s) {
+    if (!s.colors.includes(S.color)) S.color = s.colors[0];
+    if (!s.styles.includes(S.type)) S.type = s.styles[0];
+    if (!frameOffered(S.specs, S.series, S.frame)) S.frame = (s.frames && s.frames[0]) || 'block';
     S.zbar = S.frame === 'zbar';
     return;
   }
@@ -357,7 +362,7 @@ export function render(root) {
   const fileIn = h('input', { type: 'file', accept: 'image/*', hidden: true, id: 'ov-file', onchange: (e) => loadFile(e.target.files[0]) });
   const camIn = h('input', { type: 'file', accept: 'image/*', capture: 'environment', hidden: true, id: 'ov-cam', onchange: (e) => loadFile(e.target.files[0]) });
   const steps = h('div', { class: 'ov-steps', id: 'ov-steps' },
-    stepBtn(1, 'Photo'), stepBtn(2, 'Place'), stepBtn(3, 'Window'));
+    stepBtn(1, 'Photo'), stepBtn(2, 'Size'), stepBtn(3, 'Window'));
   const top = h('div', { class: 'row gap wrap' },
     h('button', { class: 'btn primary', id: 'ov-take', type: 'button', onclick: () => camIn.click() }, 'Take photo'),
     h('button', { class: 'btn', id: 'ov-choose', type: 'button', onclick: () => fileIn.click() }, 'Choose photo'),
@@ -394,8 +399,17 @@ export function render(root) {
     S.original = false;
     S.compare = 1;
     S.corners = defaultCorners(c.width, c.height);
+    placeFresh();
     S.step = 2;
     layout();
+  }
+  function placeFresh() {
+    if (!S.photo) return;
+    const wIn = Number(S.w) || 36;
+    S.pxPerIn = (S.photo.width * 0.62) / wIn;
+    S.cx = S.photo.width * 0.5;
+    S.cy = S.photo.height * 0.48;
+    S.rot = 0;
   }
   function sample() {
     const c = document.createElement('canvas');
@@ -463,17 +477,46 @@ export function render(root) {
       g.stroke();
       g.restore();
     }
-    if (!forExport && cut > 0.9) drawHandles(g);
+    if (!forExport && cut > 0.9 && S.advanced) drawHandles(g);
+    canvas.dataset.cx = String(S.cx || 0);
+    canvas.dataset.cy = String(S.cy || 0);
+    canvas.dataset.fw = String((Number(S.w) || 0) * (S.pxPerIn || 0));
+    canvas.dataset.fh = String((Number(S.h) || 0) * (S.pxPerIn || 0));
+  }
+  function paintUniform(g, made) {
+    const drawn = made.drawn;
+    const ppi = drawn.ppi;
+    const fr = drawn.frameRect;
+    const srcX = fr.x * ppi;
+    const srcY = fr.y * ppi;
+    const srcW = fr.w * ppi;
+    const srcH = fr.h * ppi;
+    if (!(srcW > 1) || !(srcH > 1)) return;
+    const dstW = (Number(S.w) || fr.w) * S.pxPerIn;
+    const dstH = dstW * (fr.h / fr.w);
+    const k = dstW / srcW;
+    g.save();
+    g.translate(S.cx, S.cy);
+    g.rotate(S.rot || 0);
+    g.globalAlpha = S.opacity;
+    g.imageSmoothingEnabled = true;
+    g.imageSmoothingQuality = 'high';
+    g.drawImage(made.canvas, -srcX * k - dstW / 2, -srcY * k - dstH / 2, made.canvas.width * k, made.canvas.height * k);
+    g.restore();
   }
   function paintWindow(g, step) {
     const made = ensureDrawn();
-    if (made) {
+    if (made && !S.advanced) {
+      paintUniform(g, made);
+      return;
+    }
+    if (made && S.corners) {
       const quad = outerQuad(S.corners, made.drawn);
       const layer = document.createElement('canvas');
       layer.width = g.canvas.width;
       layer.height = g.canvas.height;
       const lg = layer.getContext('2d');
-      warp(lg, made.canvas, quad, S.opacity, step);
+      warp(lg, made.canvas, quad, S.opacity, 1);
       const img = lg.getImageData(0, 0, layer.width, layer.height);
       const photoPx = g.getImageData(0, 0, g.canvas.width, g.canvas.height);
       const glasses = estimateGlassQuads(photoPx.data, g.canvas.width, g.canvas.height, S.corners);
@@ -484,7 +527,7 @@ export function render(root) {
     }
     if (drawingOn()) return;
     const im = asCanvas(windowImage());
-    if (im) warp(g, im, S.corners, S.opacity, step);
+    if (im && S.corners) warp(g, im, S.corners, S.opacity, step);
   }
   function drawHandles(g) {
     const q = S.corners;
@@ -574,10 +617,41 @@ export function render(root) {
     S.corners = rectCorners(left, top, bw, bh).map(clampCorner);
     S.selected = index;
   }
+  const pointers = new Map();
+  function hitWindow(p) {
+    const dx = p.x - S.cx;
+    const dy = p.y - S.cy;
+    const c = Math.cos(-(S.rot || 0));
+    const s = Math.sin(-(S.rot || 0));
+    const x = dx * c - dy * s;
+    const y = dx * s + dy * c;
+    const hw = ((Number(S.w) || 36) * S.pxPerIn) / 2;
+    const hh = ((Number(S.h) || 48) * S.pxPerIn) / 2;
+    return Math.abs(x) <= hw * 1.08 && Math.abs(y) <= hh * 1.08;
+  }
+  function pinchScale() {
+    const pts = [...pointers.values()];
+    if (pts.length < 2 || !S.drag || S.drag.mode !== 'pinch') return;
+    const dist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y) || 1;
+    S.pxPerIn = Math.min(40, Math.max(0.15, S.drag.pxPerIn * (dist / S.drag.dist)));
+    draw();
+  }
   canvas.addEventListener('pointerdown', (e) => {
-    if (!S.photo || S.original || !S.corners || S.compare < 0.9) return;
+    if (!S.photo || S.original || S.compare < 0.9) return;
     canvas.setPointerCapture(e.pointerId);
     const p = toCanvas(e);
+    pointers.set(e.pointerId, p);
+    if (!S.advanced) {
+      if (pointers.size >= 2) {
+        const pts = [...pointers.values()];
+        S.drag = { mode: 'pinch', dist: Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y) || 1, pxPerIn: S.pxPerIn };
+      } else if (hitWindow(p)) {
+        S.drag = { mode: 'move', pointer: e.pointerId, x: p.x, y: p.y, cx: S.cx, cy: S.cy };
+      } else S.drag = null;
+      draw();
+      return;
+    }
+    if (!S.corners) return;
     const corner = hitCorner(p);
     if (corner >= 0) {
       S.selected = corner;
@@ -585,35 +659,59 @@ export function render(root) {
       paintLoupe(e.clientX, e.clientY, S.corners[corner]);
     } else if (inQuad(p, S.corners)) S.drag = { mode: 'move', pointer: e.pointerId, x: p.x, y: p.y, corners: S.corners.map((c) => ({ ...c })) };
     else S.drag = null;
-    S.coarse = !!S.drag;
     draw();
   });
   canvas.addEventListener('pointermove', (e) => {
-    if (!S.drag || S.drag.pointer !== e.pointerId) return;
+    if (!pointers.has(e.pointerId) && !(S.drag && S.drag.pointer === e.pointerId)) return;
     const p = toCanvas(e);
+    if (pointers.has(e.pointerId)) pointers.set(e.pointerId, p);
+    if (!S.advanced && S.drag?.mode === 'pinch') { pinchScale(); return; }
+    if (!S.drag || (S.drag.pointer && S.drag.pointer !== e.pointerId)) return;
+    if (!S.advanced && S.drag.mode === 'move') {
+      S.cx = S.drag.cx + (p.x - S.drag.x);
+      S.cy = S.drag.cy + (p.y - S.drag.y);
+      draw();
+      return;
+    }
     if (S.drag.mode === 'corner') {
       if (S.lock) moveLocked(S.drag.index, p);
       else S.corners[S.drag.index] = clampCorner(p);
       S.selected = S.drag.index;
       paintLoupe(e.clientX, e.clientY, S.corners[S.selected]);
-    } else {
+    } else if (S.drag.corners) {
       const dx = p.x - S.drag.x, dy = p.y - S.drag.y;
       S.corners = S.drag.corners.map((c) => clampCorner({ x: c.x + dx, y: c.y + dy }));
     }
     draw();
   });
   const up = (e) => {
-    if (!S.drag || S.drag.pointer !== e.pointerId) return;
+    pointers.delete(e.pointerId);
+    if (S.drag?.mode === 'pinch' && pointers.size >= 2) return;
+    if (S.drag?.mode === 'pinch' && pointers.size === 1) {
+      const left = [...pointers.entries()][0];
+      S.drag = { mode: 'move', pointer: left[0], x: left[1].x, y: left[1].y, cx: S.cx, cy: S.cy };
+      return;
+    }
+    if (S.drag && S.drag.pointer && S.drag.pointer !== e.pointerId) return;
     S.drag = null;
     S.coarse = false;
     hideLoupe();
     const names = ['Top left', 'Top right', 'Bottom right', 'Bottom left'];
     const label = document.getElementById('ov-corner-name');
-    if (label) label.textContent = 'Selected corner: ' + names[S.selected || 0];
+    if (label && S.advanced) label.textContent = 'Selected corner: ' + names[S.selected || 0];
     draw();
   };
   canvas.addEventListener('pointerup', up);
   canvas.addEventListener('pointercancel', up);
+  canvas.addEventListener('wheel', (e) => {
+    if (S.advanced || !S.photo) return;
+    e.preventDefault();
+    const factor = e.deltaY > 0 ? 0.96 : 1.04;
+    S.pxPerIn = Math.min(40, Math.max(0.15, S.pxPerIn * factor));
+    draw();
+    const slider = document.getElementById('ov-scale');
+    if (slider) slider.value = String(Math.round(S.pxPerIn * 10) / 10);
+  }, { passive: false });
 
   function nudge(dx, dy) {
     if (!S.corners || !S.photo) return;
@@ -635,15 +733,44 @@ export function render(root) {
   function photoStep() {
     return [
       h('h3', {}, '1 · Photo'),
-      h('p', {}, 'Take the wall straight on if you can. A little angle is fine. You will set the corners next.'),
-      S.photo ? h('button', { type: 'button', class: 'btn primary xl', onclick: () => { S.step = 2; syncControls(); } }, 'Next: place the corners') : h('p', { class: 'ov-empty-note' }, 'No photo yet. Use the buttons above.'),
+      h('p', {}, 'Take the wall straight on if you can. A little angle is fine. Next you enter the size and drag the window into place.'),
+      S.photo ? h('button', { type: 'button', class: 'btn primary xl', onclick: () => { S.step = 2; syncControls(); } }, 'Next: size and place') : h('p', { class: 'ov-empty-note' }, 'No photo yet. Use the buttons above.'),
     ];
+  }
+  function sizeField(id, label, key) {
+    return h('label', { class: 'field ov-size-field' },
+      h('span', { class: 'lbl' }, label),
+      h('input', {
+        id, type: 'number', inputmode: 'decimal', min: '8', max: '240', step: '0.125', value: String(S[key] || ''),
+        onchange: (e) => {
+          const n = Number(e.target.value);
+          if (n > 0) S[key] = n;
+          drawn.clear();
+          const read = document.getElementById('ov-size-read');
+          if (read) read.textContent = trimNum(S.w) + ' × ' + trimNum(S.h) + ' in. Proportions stay locked.';
+          draw();
+        },
+      }));
   }
   function placeStep() {
     const names = ['Top left', 'Top right', 'Bottom right', 'Bottom left'];
-    return [
-      h('h3', {}, '2 · Place'),
-      h('p', {}, 'Drag each corner to the opening. Z-bar and stucco fin draw outside the corners, over the wall.'),
+    const simple = [
+      h('h3', {}, '2 · Size, then drag'),
+      h('p', {}, 'Enter the window size. Drag it over the old window. Pinch, or use the slider, to scale it. The shape stays locked.'),
+      h('div', { class: 'ov-size' },
+        sizeField('ov-width', 'Width (in)', 'w'),
+        sizeField('ov-height', 'Height (in)', 'h')),
+      h('p', { class: 'fine', id: 'ov-size-read' }, `${trimNum(S.w)} × ${trimNum(S.h)} in. Proportions stay locked.`),
+      h('label', { class: 'field' }, h('span', { class: 'lbl' }, 'Scale'), h('input', {
+        type: 'range', id: 'ov-scale', min: '0.4', max: '20', step: '0.1', value: String(Math.round(S.pxPerIn * 10) / 10),
+        oninput: (e) => { S.pxPerIn = parseFloat(e.target.value); draw(); },
+      })),
+      h('label', { class: 'field' }, h('span', { class: 'lbl' }, 'Tilt'), h('input', {
+        type: 'range', id: 'ov-rot', min: '-8', max: '8', step: '0.1', value: String(Math.round((S.rot || 0) * 180 / Math.PI * 10) / 10),
+        oninput: (e) => { S.rot = parseFloat(e.target.value) * Math.PI / 180; draw(); },
+      })),
+    ];
+    const advanced = [
       h('p', { class: 'fine', id: 'ov-corner-name' }, 'Selected corner: ' + names[S.selected || 0]),
       h('div', { class: 'ov-nudge', id: 'ov-nudge' },
         h('button', { type: 'button', class: 'btn', 'aria-label': 'Nudge up', onclick: () => nudge(0, -1) }, '↑'),
@@ -655,7 +782,24 @@ export function render(root) {
         type: 'checkbox', id: 'ov-lock', checked: S.lock ? true : undefined,
         onchange: (e) => { S.lock = e.target.checked; if (S.lock) fitLocked(); draw(); },
       }), h('span', {}, 'Lock to the quote size')),
-      h('p', { class: 'fine' }, S.lock ? `Opening stays ${trimNum(S.w)} × ${trimNum(S.h)} in.` : 'Corners move freely. Turn the lock on to keep the quote width and height.'),
+    ];
+    return [
+      ...(S.advanced ? [h('h3', {}, '2 · Advanced corners')] : simple),
+      h('label', { class: 'check' }, h('input', {
+        type: 'checkbox', id: 'ov-advanced', checked: S.advanced ? true : undefined,
+        onchange: (e) => {
+          S.advanced = e.target.checked;
+          if (S.advanced && S.photo) {
+            const bw = (Number(S.w) || 36) * S.pxPerIn;
+            const bh = (Number(S.h) || 48) * S.pxPerIn;
+            S.corners = rectCorners(S.cx - bw / 2, S.cy - bh / 2, bw, bh);
+          }
+          hideLoupe();
+          draw();
+          syncControls();
+        },
+      }), h('span', {}, 'Advanced: 4-corner perspective')),
+      ...(S.advanced ? advanced : []),
       h('label', { class: 'field' }, h('span', { class: 'lbl' }, 'Before / after'), h('input', {
         type: 'range', id: 'ov-compare', min: '0', max: '1', step: '0.01', value: String(S.compare),
         oninput: (e) => { S.compare = parseFloat(e.target.value); S.original = false; draw(); },
@@ -756,8 +900,8 @@ export function render(root) {
       })),
       sizeNote ? h('p', { class: 'fine' }, `Frame ${trimNum(S.w)} × ${trimNum(S.h)} in. Glass inset ${trimNum(sizeNote.sight)} in.` + (sizeNote.lip ? ` ${S.frame === 'zbar' ? 'Z-bar' : 'Stucco fin'} adds ${trimNum(sizeNote.lip)} in over the wall.` : '')) : null,
       drawingOn() ? h('p', { class: 'fine', id: 'ov-note' }, masterRec()
-        ? (masterRec().candidate ? 'Color is a recolor of a showroom photo. Corners mark the opening.' : 'Scaled from a showroom photo. Corners mark the opening.')
-        : 'This style still uses the older drawing. Corners mark the opening.') : (row?.approximate ? h('p', { class: 'ov-note', id: 'ov-note' }, row.note) : h('p', { class: 'fine', id: 'ov-note' }, 'This series still uses the photo library.')),
+        ? (masterRec().candidate ? 'Color is a recolor of a showroom photo. Drag the window on the Size step.' : 'Scaled from a showroom photo. Drag the window on the Size step.')
+        : 'This style still uses the older drawing.') : (row?.approximate ? h('p', { class: 'ov-note', id: 'ov-note' }, row.note) : h('p', { class: 'fine', id: 'ov-note' }, 'This series still uses the photo library.')),
     ];
   }
 

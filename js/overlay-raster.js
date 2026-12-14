@@ -500,25 +500,71 @@ function paintBars(img, pane, grids, barPx, prairie, rgb) {
   fillBar(img, x + (w - thick) / 2, y, thick, h, rgb);
   fillBar(img, x, y + (h - thick) / 2, w, thick, rgb);
 }
+function opaqueRuns(source, fixed, axis) {
+  const runs = [];
+  let start = -1;
+  const n = axis === 'x' ? source.width : source.height;
+  for (let i = 0; i < n; i++) {
+    const x = axis === 'x' ? i : fixed;
+    const y = axis === 'x' ? fixed : i;
+    const a = source.data[(y * source.width + x) * 4 + 3];
+    if (a >= 200 && start < 0) start = i;
+    else if (a < 200 && start >= 0) { runs.push([start, i]); start = -1; }
+  }
+  if (start >= 0) runs.push([start, n]);
+  return runs;
+}
+function averageStrip(source, x0, x1, y0, y1, across) {
+  const n = Math.max(1, across === 'x' ? x1 - x0 : y1 - y0);
+  const acc = Array.from({ length: n }, () => [0, 0, 0, 0]);
+  const yA = Math.max(0, y0);
+  const yB = Math.min(source.height, y1);
+  const xA = Math.max(0, x0);
+  const xB = Math.min(source.width, x1);
+  for (let y = yA; y < yB; y++) {
+    for (let x = xA; x < xB; x++) {
+      const p = sample(source, x, y);
+      if (p[3] < 200) continue;
+      const i = across === 'x' ? x - x0 : y - y0;
+      if (i < 0 || i >= n) continue;
+      acc[i][0] += p[0]; acc[i][1] += p[1]; acc[i][2] += p[2]; acc[i][3] += 1;
+    }
+  }
+  return acc.map((a) => (a[3] ? [a[0] / a[3], a[1] / a[3], a[2] / a[3], 255] : null)).filter(Boolean);
+}
+function resampleStrip(profile, len) {
+  if (!profile.length || len < 1) return [];
+  const out = [];
+  for (let i = 0; i < len; i++) {
+    const t = ((i + 0.5) / len) * profile.length - 0.5;
+    const i0 = Math.max(0, Math.min(profile.length - 1, Math.floor(t)));
+    const i1 = Math.min(profile.length - 1, i0 + 1);
+    const f = Math.max(0, Math.min(1, t - i0));
+    out.push(profile[i0].map((v, c) => v * (1 - f) + profile[i1][c] * f));
+  }
+  return out;
+}
 function paintMaster(img, source, box) {
-  const g = source.guide;
-  const f = g.framePx || { left: 8, right: 8, top: 8, bottom: 8 };
-  const srcMed = Math.max(1, (Number(f.left) + Number(f.right) + Number(f.top) + Number(f.bottom)) / 4);
-  const { ox, oy, fw, fh, ppi, lay, lipPx } = box;
-  const scale = (lay.sight * ppi) / srcMed;
-  const clampW = Math.max(2, Math.floor(fw * 0.42));
-  const clampH = Math.max(2, Math.floor(fh * 0.42));
-  const tL = Math.max(2, Math.min(clampW, Math.round(f.left * scale)));
-  const tR = Math.max(2, Math.min(clampW, Math.round(f.right * scale)));
-  const tT = Math.max(2, Math.min(clampH, Math.round(f.top * scale)));
-  const tB = Math.max(2, Math.min(clampH, Math.round(f.bottom * scale)));
-  const railsX = (g.meetingStileXPx || []).filter((p) => p && p[1] > p[0]);
-  const railsY = (g.meetingRailYPx || []).filter((p) => p && p[1] > p[0]);
-  const meetPx = Math.max(3, Math.round(lay.meet * ppi));
-  const xC = axisCuts(source.width, f.left, f.right, railsX, fw, tL, tR, meetPx);
-  const yC = axisCuts(source.height, f.top, f.bottom, railsY, fh, tT, tB, meetPx);
+  const g = source.guide || {};
+  const f = g.framePx || {};
+  const { ox, oy, fw, fh, ppi, lay, lipPx, type } = box;
+  const face = (g.frameMedian && g.frameMedian.length === 3) ? g.frameMedian : [180, 180, 176];
+  const yMid = Math.max(0, Math.min(source.height - 1, Math.round(source.height * 0.5)));
+  const xMid = Math.max(0, Math.min(source.width - 1, Math.round(source.width * 0.5)));
+  const rowRuns = opaqueRuns(source, yMid, 'x');
+  const colRuns = opaqueRuns(source, xMid, 'y');
+  let left = Number(f.left) || (rowRuns[0] ? rowRuns[0][1] - rowRuns[0][0] : 8);
+  let right = Number(f.right) || (rowRuns.length ? rowRuns[rowRuns.length - 1][1] - rowRuns[rowRuns.length - 1][0] : 8);
+  left = Math.max(2, Math.min(left, Math.floor(source.width * 0.4)));
+  right = Math.max(2, Math.min(right, Math.floor(source.width * 0.4)));
+  const band = Math.max(4, Math.min(Math.round(lay.sight * ppi), Math.floor(Math.min(fw, fh) * 0.22)));
+  const y0 = Math.round(source.height * 0.34);
+  const y1 = Math.round(source.height * 0.66);
+  let profile = averageStrip(source, 1, Math.max(3, left - 1), y0, y1, 'x');
+  if (profile.length < 3) profile = averageStrip(source, 0, left, y0, y1, 'x');
+  profile = resampleStrip(profile, band);
+  if (profile.length < band) profile = Array.from({ length: band }, () => [face[0], face[1], face[2], 255]);
   if (lipPx > 1) {
-    const face = (g.frameMedian && g.frameMedian.length === 3) ? g.frameMedian : [180, 180, 176];
     for (let y = -lipPx; y < fh + lipPx; y++) {
       for (let x = -lipPx; x < fw + lipPx; x++) {
         if (x >= 0 && y >= 0 && x < fw && y < fh) continue;
@@ -527,34 +573,60 @@ function paintMaster(img, source, box) {
     }
   }
   for (let y = 0; y < fh; y++) {
-    const sy = mapAxis(y + 0.5, yC.src, yC.dst);
     for (let x = 0; x < fw; x++) {
-      const sx = mapAxis(x + 0.5, xC.src, xC.dst);
-      const p = sample(source, sx, sy);
-      if (p[3] < 16) continue;
-      put(img, img.width, ox + x, oy + y, p, p[3]);
+      const d = Math.min(x, y, fw - 1 - x, fh - 1 - y);
+      if (d >= band) continue;
+      put(img, img.width, ox + x, oy + y, profile[d], 255);
     }
   }
+  const meetPx = Math.max(3, Math.round(lay.meet * ppi));
   const panes = [];
-  const xBreaks = xC.dst;
-  const yBreaks = yC.dst;
-  for (let j = 1; j < yBreaks.length - 1; j += 2) {
-    for (let i = 1; i < xBreaks.length - 1; i += 2) {
-      const x0 = Math.round(xBreaks[i]);
-      const x1 = Math.round(xBreaks[i + 1]);
-      const y0 = Math.round(yBreaks[j]);
-      const y1 = Math.round(yBreaks[j + 1]);
-      if (x1 - x0 < 4 || y1 - y0 < 4) continue;
-      const right = i >= 3;
-      const lower = j >= 3;
-      panes.push({
-        x: ox + x0, y: oy + y0, w: x1 - x0, h: y1 - y0,
-        screen: false,
-      });
+  const innerX0 = band;
+  const innerY0 = band;
+  const innerX1 = fw - band;
+  const innerY1 = fh - band;
+  if (type === 'hslider' && innerX1 - innerX0 > meetPx + 8) {
+    let stile = (g.meetingStileXPx || []).find((p) => p && p[1] > p[0] + 1);
+    if (!stile) {
+      const inner = rowRuns.filter((r) => r[0] >= left + 2 && r[1] <= source.width - right - 2 && r[1] - r[0] >= 3 && r[1] - r[0] < source.width * 0.28);
+      inner.sort((a, b) => Math.abs((a[0] + a[1]) / 2 - source.width / 2) - Math.abs((b[0] + b[1]) / 2 - source.width / 2));
+      stile = inner[0] || null;
     }
+    let stileProf = null;
+    if (stile) stileProf = resampleStrip(averageStrip(source, stile[0], stile[1], y0, y1, 'x'), meetPx);
+    if (!stileProf || stileProf.length < meetPx) {
+      const mid = profile[Math.min(profile.length - 1, Math.max(0, Math.round(profile.length * 0.62)))];
+      stileProf = Array.from({ length: meetPx }, () => mid);
+    }
+    const x0 = Math.round((fw - meetPx) / 2);
+    for (let y = innerY0; y < innerY1; y++) {
+      for (let i = 0; i < meetPx; i++) put(img, img.width, ox + x0 + i, oy + y, stileProf[i], 255);
+    }
+    panes.push({ x: ox + innerX0, y: oy + innerY0, w: x0 - innerX0, h: innerY1 - innerY0 });
+    panes.push({ x: ox + x0 + meetPx, y: oy + innerY0, w: innerX1 - (x0 + meetPx), h: innerY1 - innerY0 });
+  } else if (type === 'vslider' && innerY1 - innerY0 > meetPx + 8) {
+    let rail = (g.meetingRailYPx || []).find((p) => p && p[1] > p[0] + 1);
+    if (!rail) {
+      const inner = colRuns.filter((r) => r[0] >= 8 && r[1] <= source.height - 8 && r[1] - r[0] >= 3 && r[1] - r[0] < source.height * 0.28);
+      inner.sort((a, b) => Math.abs((a[0] + a[1]) / 2 - source.height / 2) - Math.abs((b[0] + b[1]) / 2 - source.height / 2));
+      rail = inner[0] || null;
+    }
+    let railProf = null;
+    if (rail) railProf = resampleStrip(averageStrip(source, Math.round(source.width * 0.3), Math.round(source.width * 0.7), rail[0], rail[1], 'y'), meetPx);
+    if (!railProf || railProf.length < meetPx) {
+      const mid = profile[Math.min(profile.length - 1, Math.max(0, Math.round(profile.length * 0.62)))];
+      railProf = Array.from({ length: meetPx }, () => mid);
+    }
+    const yA = Math.round((fh - meetPx) / 2);
+    for (let x = innerX0; x < innerX1; x++) {
+      for (let i = 0; i < meetPx; i++) put(img, img.width, ox + x, oy + yA + i, railProf[i], 255);
+    }
+    panes.push({ x: ox + innerX0, y: oy + innerY0, w: innerX1 - innerX0, h: yA - innerY0 });
+    panes.push({ x: ox + innerX0, y: oy + yA + meetPx, w: innerX1 - innerX0, h: innerY1 - (yA + meetPx) });
+  } else {
+    panes.push({ x: ox + innerX0, y: oy + innerY0, w: Math.max(2, innerX1 - innerX0), h: Math.max(2, innerY1 - innerY0) });
   }
-  if (!panes.length) panes.push({ x: ox + tL, y: oy + tT, w: Math.max(2, fw - tL - tR), h: Math.max(2, fh - tT - tB) });
-  return panes;
+  return panes.filter((p) => p.w > 4 && p.h > 4);
 }
 
 export function renderWindowRaster(specs, opts, source, env = {}) {
