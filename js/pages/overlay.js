@@ -504,10 +504,70 @@ export function render(root) {
     S.pxPerIn = Math.max(bw / wIn, bh / hIn) * 1.038;
     syncRect();
   }
+  function glassField(corners) {
+    const xs = corners.map((p) => p.x);
+    const ys = corners.map((p) => p.y);
+    const x0 = Math.max(0, Math.min(...xs));
+    const y0 = Math.max(0, Math.min(...ys));
+    const x1 = Math.min(S.photo.width, Math.max(...xs));
+    const y1 = Math.min(S.photo.height, Math.max(...ys));
+    const ww = Math.max(8, x1 - x0);
+    const hh = Math.max(8, y1 - y0);
+    const small = document.createElement('canvas');
+    small.width = 10;
+    small.height = 12;
+    const sg = small.getContext('2d');
+    const right = S.photo.width - x1 - 12;
+    const left = x0 - 12;
+    if (right > 36) {
+      const inset = right * 0.18;
+      sg.drawImage(S.photo, x1 + 12 + inset, y0 + hh * 0.06, Math.max(8, right - inset * 2), hh * 0.88, 0, 0, 10, 12);
+    } else if (left > 24) {
+      sg.drawImage(S.photo, 4, y0 + hh * 0.08, left * 0.7, hh * 0.84, 0, 0, 10, 12);
+    } else {
+      sg.drawImage(S.photo, x0, Math.max(0, y0 - hh * 0.35), ww, Math.max(8, hh * 0.35), 0, 0, 10, 12);
+    }
+    const big = document.createElement('canvas');
+    big.width = Math.max(8, Math.ceil(ww));
+    big.height = Math.max(8, Math.ceil(hh));
+    const bg = big.getContext('2d');
+    bg.imageSmoothingEnabled = true;
+    bg.imageSmoothingQuality = 'high';
+    bg.drawImage(small, 0, 0, big.width, big.height);
+    return { canvas: big, x0, y0 };
+  }
   function paintWindow(g, step) {
     const made = ensureDrawn();
     if (made && S.corners) {
-      warp(g, made.canvas, outerQuad(S.corners, made.drawn), S.opacity, 1);
+      const layer = document.createElement('canvas');
+      layer.width = g.canvas.width;
+      layer.height = g.canvas.height;
+      const lg = layer.getContext('2d');
+      warp(lg, made.canvas, outerQuad(S.corners, made.drawn), S.opacity, 1);
+      const img = lg.getImageData(0, 0, layer.width, layer.height);
+      const blur = glassField(S.corners);
+      const sample = blur.canvas.getContext('2d').getImageData(0, 0, blur.canvas.width, blur.canvas.height);
+      const tint = [34, 48, 46];
+      const d = img.data;
+      const sd = sample.data;
+      const bw = blur.canvas.width;
+      const bh = blur.canvas.height;
+      for (let y = 0; y < layer.height; y++) {
+        for (let x = 0; x < layer.width; x++) {
+          const i = (y * layer.width + x) * 4;
+          if (d[i + 3] >= 20) continue;
+          if (!inQuad({ x: x + 0.5, y: y + 0.5 }, S.corners)) continue;
+          const sx = Math.max(0, Math.min(bw - 1, Math.round(x - blur.x0)));
+          const sy = Math.max(0, Math.min(bh - 1, Math.round(y - blur.y0)));
+          const j = (sy * bw + sx) * 4;
+          d[i] = Math.round(tint[0] * 0.84 + sd[j] * 0.16);
+          d[i + 1] = Math.round(tint[1] * 0.84 + sd[j + 1] * 0.16);
+          d[i + 2] = Math.round(tint[2] * 0.84 + sd[j + 2] * 0.16);
+          d[i + 3] = 255;
+        }
+      }
+      lg.putImageData(img, 0, 0);
+      g.drawImage(layer, 0, 0);
       return;
     }
     if (drawingOn()) return;

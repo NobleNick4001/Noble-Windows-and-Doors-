@@ -222,6 +222,18 @@ const fy = Math.round((sliced.pad + 0.2) * sliced.ppi);
 const fi = (fy * sliced.pxW + fx) * 4;
 if (sliced.data[fi + 3] < 200) fail('9-slice frame pixel should be opaque');
 else ok('9-slice keeps the master frame');
+const nativePpi = 8 / 2.5625;
+const native = renderWindowRaster(specs, {
+  series: 'V300', type: 'picture', color: 'black', frame: 'block',
+  widthIn: 48 / nativePpi, heightIn: 72 / nativePpi, ppi: nativePpi,
+}, { width: w, height: h, data, guide }, {});
+const nox = Math.round((native.pad) * native.ppi);
+const noy = Math.round((native.pad) * native.ppi);
+const frameAt = (x, y) => native.data[(y * native.pxW + x) * 4 + 3] > 200;
+const leftOk = frameAt(nox + 4, noy + 36) && !frameAt(nox + 12, noy + 36);
+const topOk = frameAt(nox + 24, noy + 4) && !frameAt(nox + 24, noy + 12);
+if (!leftOk || !topOk) fail('at the master size the frame should stay 8px, left ' + leftOk + ' top ' + topOk);
+else ok('master-size frame thickness matches within 2px');
 const gx = Math.round((sliced.pad + 18) * sliced.ppi);
 const gy = Math.round((sliced.pad + 24) * sliced.ppi);
 const gi = (gy * sliced.pxW + gx) * 4;

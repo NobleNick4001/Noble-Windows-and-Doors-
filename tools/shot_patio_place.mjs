@@ -99,7 +99,47 @@ await show('V300', 'hslider', 'adobe', false, 'v300-adobe-block-full.jpg');
 await show('V400', 'hslider', 'adobe', true, 'v400-adobe-grids-full.jpg');
 await show('andersen100', 'casement', 'black', false, 'a100-casement-black-full.jpg');
 await show('andersen100', 'vslider', 'sandtone', false, 'a100-sh-sandtone-full.jpg');
+const bands = await page.evaluate(async () => {
+  const specs = await fetch('/data/overlay-specs.json').then((r) => r.json());
+  const man = await fetch('/data/overlay/masters/manifest.json').then((r) => r.json());
+  const guide = man.masters.find((m) => m.id === 'A100_vslider_sandtone');
+  const im = await new Promise((resolve, reject) => {
+    const el = new Image();
+    el.onload = () => resolve(el);
+    el.onerror = reject;
+    el.src = '/' + guide.file;
+  });
+  const c = document.createElement('canvas');
+  c.width = im.naturalWidth;
+  c.height = im.naturalHeight;
+  const g = c.getContext('2d');
+  g.drawImage(im, 0, 0);
+  const src = g.getImageData(0, 0, c.width, c.height);
+  const ppi = guide.pixelsPerInch;
+  const made = window.renderWindowRaster(specs, {
+    series: 'A100', type: 'vslider', color: 'sandtone', frame: 'block',
+    widthIn: guide.widthPx / ppi, heightIn: guide.heightPx / ppi, ppi,
+  }, { width: src.width, height: src.height, data: src.data, guide }, {});
+  const ox = Math.round(made.pad * made.ppi);
+  const oy = Math.round(made.pad * made.ppi);
+  const alpha = (x, y) => made.data[(y * made.pxW + x) * 4 + 3];
+  const left = guide.framePx.left;
+  const top = guide.framePx.top;
+  return {
+    leftIn: alpha(ox + Math.round(left / 2), oy + 400),
+    leftOut: alpha(ox + left + 3, oy + 400),
+    topIn: alpha(ox + 200, oy + Math.round(top / 2)),
+    topOut: alpha(ox + 200, oy + top + 3),
+    left, top,
+  };
+});
 await browser.close();
+const bandBad = bands.leftIn < 200 || bands.leftOut > 16 || bands.topIn < 200 || bands.topOut > 16;
+if (bandBad) {
+  console.error('MASTER FRAME WIDTH FAILED', JSON.stringify(bands));
+  process.exit(1);
+}
+console.log('sandtone master-size frame matches within 2px', JSON.stringify(bands));
 
 const fit = overlap768(OLD, placed.box, placed.width);
 console.log(JSON.stringify({ size: placed.size, old: OLD, neu: placed.box, at768: fit, pixels: placed.n }, null, 2));
