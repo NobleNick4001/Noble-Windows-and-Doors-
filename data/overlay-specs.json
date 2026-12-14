@@ -1,0 +1,723 @@
+{
+  "version": 1,
+  "units": "inches",
+  "note": "Elevation sizes for the window-photo drawing. Each number is copied from a manufacturer drawing, brochure, or a pixel sample of an official color chip. estimate:true means the drawing did not call the number out and the value is marked as a best estimate.",
+  "nominal": {
+    "widthIn": 36,
+    "heightIn": 48
+  },
+  "sources": {
+    "v300manual": {
+      "title": "Milgard Trinsic Series Vinyl Windows & Patio Doors Architectural Manual",
+      "url": "https://constructionwindows.com/media/wysiwyg/images/resources/trinsic/pdf/Trinsic-V300-Architectural-Manual.pdf",
+      "rev": "Cross sections rev 08/2018"
+    },
+    "v300brochure": {
+      "title": "Milgard V300 Trinsic brochure in this repo",
+      "url": "brochures/milgard-v300-trinsic.pdf"
+    },
+    "v300site": {
+      "title": "Milgard V300 horizontal slider product page",
+      "url": "https://www.milgard.com/windows/V300/horizontal-slider"
+    },
+    "v400brochure": {
+      "title": "Milgard V400 Tuscany brochure in this repo",
+      "url": "brochures/milgard-v400-tuscany.pdf"
+    },
+    "v400block": {
+      "title": "Tuscany Double Hung block frame cross section, series 8225, file 8225T-05 DH",
+      "url": "https://www.milgard.com/sites/default/files/new-series/tuscany-series/tuscany-series-double-hung-window/field_series_detail_cad_files/Tuscany_DH_block_frame.pdf",
+      "rev": "2013 CAD, current V400 Tuscany profile"
+    },
+    "v400zbar": {
+      "title": "Tuscany Double Hung 2-1/8 inch contour Z-bar, file 8225T-02 DH",
+      "url": "https://www.milgard.com/sites/default/files/new-series/tuscany-series/tuscany-series-double-hung-window/field_series_detail_cad_files/Tuscany_DH_contour_z-bar.pdf"
+    },
+    "iwc8200": {
+      "title": "IWC Ambassador 8200 aluminum window sheets",
+      "url": "https://www.intlwindow.com/pdfs/8200Series_HS.pdf",
+      "rev": "Horizontal sliding sheet and the Ambassador brochure. Picture sheet is 8200Series_PW.pdf."
+    },
+    "v400manual": {
+      "title": "Tuscany / Montecito architectural manual (casement section states the shared frame styles)",
+      "url": "https://www.milgard.com/sites/default/files/new-series/tuscany-series/arch_manuals/tuscany-montecito_arch_manual_casement_06-01-17_0.pdf",
+      "rev": "06/2017"
+    },
+    "a100glide": {
+      "title": "Andersen 100 Series gliding window cross sections, 2024-25 product guide",
+      "url": "https://www.andersenwindows.com/-/media/Project/AndersenCorporation/AndersenWindows/AndersenWindows/files/technical-docs/product-details/productdetails-windows--100series-gliding.pdf"
+    },
+    "a100hung": {
+      "title": "Andersen 100 Series single-hung cross sections, 2024-25 product guide",
+      "url": "https://www.andersenwindows.com/-/media/Project/AndersenCorporation/AndersenWindows/AndersenWindows/files/technical-docs/product-details/productdetails-windows--100series-hung.pdf"
+    },
+    "a100pic": {
+      "title": "Andersen 100 Series picture / transom cross sections, revised 10/2025",
+      "url": "https://www.andersenwindows.com/-/media/Project/AndersenCorporation/AndersenWindows/AndersenWindows/files/technical-docs/product-details/productdetails-windows--100series-picture-transom-quarter-circle-half-circle-springline-arch.pdf"
+    },
+    "a100size": {
+      "title": "Andersen 100 Series gliding custom-size formulas, 2024-25 product guide",
+      "url": "https://www.andersenwindows.com/-/media/Project/AndersenCorporation/AndersenWindows/AndersenWindows/files/technical-docs/sizing/sizing-windows--100series-glidingxo-ox.pdf"
+    },
+    "a100guide": {
+      "title": "Andersen 100 Series product guide for professionals, 2024-25",
+      "url": "https://www.andersenwindows.com/"
+    },
+    "a100brochure": {
+      "title": "Andersen 100 Series brochure in this repo, exterior color page",
+      "url": "brochures/andersen-100-series.pdf"
+    },
+    "v250manual": {
+      "title": "Milgard Style Line (V250) architectural manual, 12/09/2016",
+      "url": "https://www.milgard.com/sites/default/files/new-series/style-line-series/arch_manuals/arch_manual_styleline_all_12-09-16.pdf",
+      "rev": "Horizontal slider page 44, file 6110-01HS, 1-3/8 inch fin setback"
+    },
+    "a250manual": {
+      "title": "Milgard Thermally Improved Aluminum A250 architectural manual",
+      "url": "https://constructionwindows.com/media/wysiwyg/images/resources/aluminum-thermal/pdf/Thermal-Break-Architectural-Manual.pdf",
+      "rev": "Series 1520 single hung and series 1120 horizontal slider"
+    },
+    "showroom": {
+      "title": "Noble Windows showroom photos used as the overlay masters",
+      "url": "data/overlay/masters/",
+      "rev": "December 2026"
+    }
+  },
+  "series": {
+    "V250": {
+      "brand": "Milgard",
+      "name": "V250",
+      "customerSeries": "Milgard V250",
+      "styles": [
+        "hslider",
+        "picture"
+      ],
+      "colors": [
+        "white",
+        "black",
+        "adobe"
+      ],
+      "frames": [
+        "block",
+        "zbar",
+        "stucco",
+        "nailfin"
+      ],
+      "depthIn": {
+        "in": 2.875,
+        "label": "2-7/8",
+        "source": "v250manual",
+        "where": "Components chapter: standard frame depth is 2-7/8 inches. The horizontal-slider head on page 44 also dimensions the frame 2-7/8 deep (1-3/8 plus 1-1/2).",
+        "estimate": false
+      },
+      "sightlineIn": {
+        "in": 1.25,
+        "label": "1-1/4",
+        "source": "v250manual",
+        "where": "Horizontal slider jamb, page 44, file 6110-01HS: 1-1/4 inch from the outside of the frame to each daylight opening. The nail fin is scored off for block frame, so the block face uses this same 1-1/4.",
+        "estimate": false
+      },
+      "frameFaceIn": {
+        "in": 0.75,
+        "label": "3/4",
+        "source": "v250manual",
+        "where": "The 1-1/4 sightline is published. The split between the frame leg and the sash inside it is not a separate callout, so the frame leg is a best estimate.",
+        "estimate": true
+      },
+      "meetingIn": {
+        "in": 2.875,
+        "label": "2-7/8",
+        "source": "v250manual",
+        "where": "Horizontal slider jamb, page 44: 2-7/8 inches between the two daylight openings at the meeting stile.",
+        "estimate": false
+      },
+      "checkRailIn": {
+        "in": 1.25,
+        "label": "1-1/4",
+        "source": "v250manual",
+        "where": "No single-hung section was used. Picture windows have no meeting rail. 1-1/4 matches the frame sightline and is only a placeholder.",
+        "estimate": true
+      },
+      "interiorIn": {
+        "in": 1.25,
+        "label": "1-1/4",
+        "source": "v250manual",
+        "where": "Head section shows 1-1/4 beside the frame. Used as the interior reveal.",
+        "estimate": true
+      },
+      "xo": {
+        "exteriorSash": "right",
+        "where": "Same XO convention as V300. The showroom photo is an XO with the meeting stile left of center from the camera, drawn as XO from the exterior."
+      },
+      "sh": {
+        "fixed": "upper",
+        "operable": "lower",
+        "where": "V250 single hung is not in this drawing set. The old photo library still covers it."
+      }
+    },
+    "V300": {
+      "brand": "Milgard",
+      "name": "V300",
+      "customerSeries": "Milgard V300",
+      "styles": [
+        "hslider",
+        "vslider",
+        "picture",
+        "casement"
+      ],
+      "colors": [
+        "white",
+        "black",
+        "adobe"
+      ],
+      "frames": [
+        "block",
+        "zbar",
+        "stucco",
+        "nailfin"
+      ],
+      "depthIn": {
+        "in": 2.875,
+        "label": "2-7/8",
+        "source": "v300manual",
+        "where": "Standard frame depth in the components chapter, and the 2-7/8 inch depth callout on TRINSIC_2110_HS_Block. The current V300 brochure also lists an optional 3-1/4 inch jamb depth.",
+        "estimate": false
+      },
+      "sightlineIn": {
+        "in": 2.5625,
+        "label": "2-9/16",
+        "source": "v300manual",
+        "where": "Horizontal slider block frame TRINSIC_2110_HS_Block and single-hung block frame series 2210. Callout from the exterior face to the daylight opening on the head, sill, and both jambs. Trinsic is sold with even sightlines, so picture and single-hung use this same inset.",
+        "estimate": false
+      },
+      "frameFaceIn": {
+        "in": 0.625,
+        "label": "5/8",
+        "source": "v300manual",
+        "where": "Short exterior leg on the head of TRINSIC_2110_HS_Block.",
+        "estimate": false
+      },
+      "meetingIn": {
+        "in": 2.125,
+        "label": "2-1/8",
+        "source": "v300manual",
+        "where": "Horizontal slider jamb section, daylight-to-daylight at the interlock, TRINSIC_2110_HS_Block.",
+        "estimate": false
+      },
+      "checkRailIn": {
+        "in": 2.125,
+        "label": "2-1/8",
+        "source": "v300manual",
+        "where": "Single-hung check rail was not a separate callout on the crops read from series 2210. The slider interlock (2-1/8) is used so the rail matches the measured V300 meeting stile.",
+        "estimate": true
+      },
+      "interiorIn": {
+        "in": 1.25,
+        "label": "1-1/4",
+        "source": "v300manual",
+        "where": "Interior reveal on the block-frame head and jamb.",
+        "estimate": false
+      },
+      "xo": {
+        "exteriorSash": "right",
+        "where": "This app stores the slider as XO. Andersen's gliding chart, and Milgard's half-vent figures, view XO from the exterior with the vent on the right. The vent sash is the exterior sash at the interlock."
+      },
+      "sh": {
+        "fixed": "upper",
+        "operable": "lower",
+        "where": "Single-hung: the upper sash is fixed in the outer track and the lower sash slides. From the yard the upper meeting rail overlaps the lower sash."
+      }
+    },
+    "V400": {
+      "brand": "Milgard",
+      "name": "V400",
+      "customerSeries": "Milgard V400",
+      "styles": [
+        "hslider",
+        "vslider",
+        "picture"
+      ],
+      "colors": [
+        "white",
+        "black",
+        "adobe"
+      ],
+      "frames": [
+        "block",
+        "zbar",
+        "stucco",
+        "nailfin"
+      ],
+      "depthIn": {
+        "in": 3.25,
+        "label": "3-1/4",
+        "source": "v400block",
+        "where": "Head and jamb depth callout on 8225T-05 DH block frame.",
+        "estimate": false
+      },
+      "sightlineIn": {
+        "in": 2.875,
+        "label": "2-7/8",
+        "source": "v400block",
+        "where": "Head section, exterior face to the upper daylight opening. The V400 brochure says every operating style shares even sightlines, so the slider and picture use this inset. The sill callout on the same sheet reads 2-1/2; the head value is used on all four sides.",
+        "estimate": false
+      },
+      "frameFaceIn": {
+        "in": 1.125,
+        "label": "1-1/8",
+        "source": "v400block",
+        "where": "Short exterior dimension at the head of 8225T-05 DH, beside the 2-7/8 daylight callout.",
+        "estimate": false
+      },
+      "meetingIn": {
+        "in": 1.5,
+        "label": "1-1/2",
+        "source": "v400block",
+        "where": "The double-hung sheet does not isolate a slider interlock. 1-1/2 is a best estimate for the V400 meeting stile, between the 1-1/8 frame face and the 2-7/8 sightline.",
+        "estimate": true
+      },
+      "checkRailIn": {
+        "in": 1.5,
+        "label": "1-1/2",
+        "source": "v400block",
+        "where": "Best estimate. The 2-1/2 callout under the lower daylight on 8225T-05 is the sill, not the check rail.",
+        "estimate": true
+      },
+      "interiorIn": {
+        "in": 1.125,
+        "label": "1-1/8",
+        "source": "v400block",
+        "where": "Interior dimension on the jamb of 8225T-05 DH.",
+        "estimate": false
+      },
+      "xo": {
+        "exteriorSash": "right",
+        "where": "Same XO convention as V300."
+      },
+      "sh": {
+        "fixed": "upper",
+        "operable": "lower",
+        "where": "Same single-hung overlap as V300."
+      }
+    },
+    "A100": {
+      "brand": "Andersen",
+      "name": "100 Series",
+      "customerSeries": "Andersen 100",
+      "styles": [
+        "hslider",
+        "vslider",
+        "picture",
+        "casement"
+      ],
+      "colors": [
+        "white",
+        "black",
+        "sandtone"
+      ],
+      "frames": [
+        "block",
+        "stucco",
+        "nailfin"
+      ],
+      "zbarOffered": false,
+      "depthIn": {
+        "in": 3.25,
+        "label": "3-1/4",
+        "source": "a100glide",
+        "where": "83 mm frame depth on the gliding, single-hung, and picture sections.",
+        "estimate": false
+      },
+      "sightlineIn": {
+        "in": 3.125,
+        "label": "3-1/8",
+        "source": "a100glide",
+        "where": "79 mm from the outside of the frame to the unobstructed glass on gliding, single-hung, and picture sections (flange, no-flange, and insert). The gliding formula agrees: glass height = window height \u2212 6.250 in, so 3.125 in each side.",
+        "estimate": false
+      },
+      "frameFaceIn": {
+        "in": 1.375,
+        "label": "1-3/8",
+        "source": "a100glide",
+        "where": "The 3-1/8 sightline is published. The split between the frame leg and the sash inside that 3-1/8 is not a separate callout, so the frame leg is a best estimate and the sash is the remainder (1-3/4).",
+        "estimate": true
+      },
+      "meetingIn": {
+        "in": 2.1875,
+        "label": "2-3/16",
+        "source": "a100glide",
+        "where": "56 mm meeting stile between the two glass lites on the gliding horizontal section. Glass formulas: fixed width (W/2)\u22124.184, vent (W/2)\u22124.226, so the two jambs plus the meeting stile deduct 8.410 in.",
+        "estimate": false
+      },
+      "checkRailIn": {
+        "in": 2.1875,
+        "label": "2-3/16",
+        "source": "a100hung",
+        "where": "Single-hung vertical section labels 2-3/16 in at the meeting rail, matching the gliding meeting stile. The product guide uses the same 4.184 / 4.226 split on the height of a hung window.",
+        "estimate": false
+      },
+      "interiorIn": {
+        "in": 1.75,
+        "label": "1-3/4",
+        "source": "a100glide",
+        "where": "44 mm clear-opening / sill-stop dimension repeated on the gliding and hung sections. Drawn as the interior stop, not as extra exterior face.",
+        "estimate": false
+      },
+      "xo": {
+        "exteriorSash": "right",
+        "where": "Andersen gliding size chart: active-stationary (XO) is viewed from the exterior. The operating sash carries the raised meeting-stile cover."
+      },
+      "sh": {
+        "fixed": "upper",
+        "operable": "lower",
+        "where": "100 Series single-hung. The lower sash has the meeting-rail cover. The insect screen sits on the lower sash in the cross section."
+      }
+    },
+    "A250": {
+      "brand": "Milgard",
+      "name": "A250",
+      "customerSeries": "Milgard A250",
+      "styles": [
+        "vslider",
+        "picture"
+      ],
+      "colors": [
+        "bronze-anodized",
+        "clear-anodized"
+      ],
+      "frames": [
+        "block",
+        "nailfin"
+      ],
+      "zbarOffered": false,
+      "depthIn": {
+        "in": 2.625,
+        "label": "2-5/8",
+        "source": "a250manual",
+        "where": "Series 1520 single-hung components: the standard frame is 2-5/8 inches wide. The series 1120 block-frame head repeats the 2-5/8 overall frame width.",
+        "estimate": false
+      },
+      "sightlineIn": {
+        "in": 1.3125,
+        "label": "1-5/16",
+        "source": "a250manual",
+        "where": "The manual's sectional text gives 1-5/16 inch from the frame face to the daylight opening on the single-hung and horizontal-slider sections (series 1520 and 1120).",
+        "estimate": false
+      },
+      "frameFaceIn": {
+        "in": 0.625,
+        "label": "5/8",
+        "source": "a250manual",
+        "where": "The 1-5/16 sightline is the published face-to-glass number. The frame-versus-sash split inside it is a best estimate.",
+        "estimate": true
+      },
+      "meetingIn": {
+        "in": 1.25,
+        "label": "1-1/4",
+        "source": "a250manual",
+        "where": "Not isolated on the crops. The showroom single-hung check rail measures about 1-1/4 inch once the photo is scaled so the frame band is 1-5/16.",
+        "estimate": true
+      },
+      "checkRailIn": {
+        "in": 1.25,
+        "label": "1-1/4",
+        "source": "showroom",
+        "where": "Measured on the Noble showroom A250 single hung: the check rail is about 1-1/4 inch when the frame band is scaled to the 1-5/16 sightline.",
+        "estimate": true
+      },
+      "interiorIn": {
+        "in": 1.125,
+        "label": "1-1/8",
+        "source": "a250manual",
+        "where": "Series 1120 head profile lists 1-1/8 inch beside the 1-5/16 frame face.",
+        "estimate": false
+      },
+      "xo": {
+        "exteriorSash": "right",
+        "where": "A250 horizontal sliders are not in this drawing set."
+      },
+      "sh": {
+        "fixed": "upper",
+        "operable": "lower",
+        "where": "A250 single hung, series 1520: the lower sash slides up inside the fixed upper sash."
+      }
+    },
+    "8200": {
+      "brand": "IWC",
+      "name": "Ambassador 8200",
+      "customerSeries": "IWC Ambassador 8200",
+      "styles": ["hslider", "picture"],
+      "colors": ["bronze-anodized"],
+      "frames": ["block", "nailfin"],
+      "zbarOffered": false,
+      "depthIn": {
+        "in": 2.75,
+        "label": "2-3/4",
+        "source": "iwc8200",
+        "where": "Ambassador brochure and the 8200 horizontal-sliding sheet: frame depth is 2-3/4 inches. Nail-on fin setback is 1-3/8 inch.",
+        "estimate": false
+      },
+      "sightlineIn": {
+        "in": 1.75,
+        "label": "1-3/4",
+        "source": "iwc8200",
+        "where": "8200 horizontal-sliding sheet egress: opening height = net frame height minus 3-1/2 inch. The sheet calls the sightline even, so each side is 1-3/4. The picture sheet does not print a different sightline.",
+        "estimate": false
+      },
+      "frameFaceIn": {
+        "in": 0.75,
+        "label": "3/4",
+        "source": "iwc8200",
+        "where": "The 1-3/4 sightline is the published deduction. The split between the frame leg and the sash is not called out, so the frame leg is a best estimate.",
+        "estimate": true
+      },
+      "meetingIn": {
+        "in": 2.25,
+        "label": "2-1/4",
+        "source": "iwc8200",
+        "where": "XO egress: opening width = net frame width / 2 minus 2-7/8 inch. With a 1-3/4 sightline that leaves 2-1/4 between the two daylight openings.",
+        "estimate": false
+      },
+      "checkRailIn": {
+        "in": 1.75,
+        "label": "1-3/4",
+        "source": "iwc8200",
+        "where": "Single hung is not in this drawing set. Placeholder only.",
+        "estimate": true
+      },
+      "interiorIn": {
+        "in": 1.75,
+        "label": "1-3/4",
+        "source": "iwc8200",
+        "where": "Even sightline. Used as the interior stop.",
+        "estimate": true
+      },
+      "xo": {
+        "exteriorSash": "right",
+        "where": "The installed Noble XO is drawn from the exterior. The vent is the right sash in that photo."
+      },
+      "sh": {
+        "fixed": "upper",
+        "operable": "lower",
+        "where": "Not used. Ambassador single hung is not in this overlay."
+      }
+    }
+  },
+  "frames": {
+    "block": {
+      "id": "block",
+      "label": "Block",
+      "customer": "Block frame",
+      "lipIn": 0,
+      "where": "No fin. The exterior face is the frame sightline only."
+    },
+    "zbar": {
+      "id": "zbar",
+      "label": "Z-bar",
+      "customer": "Z-bar",
+      "seriesLip": {
+        "V300": {
+          "in": 1.5,
+          "label": "1-1/2",
+          "source": "v300manual",
+          "where": "1-1/2 inch contour Z-bar face on TRINSIC_2170_HS_1.5in_Z-bar. Overall depth of that frame is 3 inches. The lip is outside the block-frame sightline and laps the stucco.",
+          "estimate": false
+        },
+        "V400": {
+          "in": 2.125,
+          "label": "2-1/8",
+          "source": "v400zbar",
+          "where": "File title and the 2017 architectural manual: wide contour Z-bar is 2-1/8. A 1-5/8 narrow Z-bar is also listed; this drawing uses the contour width Milgard's current V400 sheet calls Contour Z-bar.",
+          "estimate": false
+        },
+        "V250": {
+          "in": 1.5,
+          "label": "1-1/2",
+          "source": "v250manual",
+          "where": "The horizontal-slider frame list and page 48 are titled 1-1/2 inch contour Z-bar. That is the lip outside the 1-1/4 block face.",
+          "estimate": false
+        }
+      }
+    },
+    "stucco": {
+      "id": "stucco",
+      "label": "Stucco fin",
+      "customer": "Stucco fin",
+      "seriesLip": {
+        "V300": {
+          "in": 1.25,
+          "label": "1-1/4",
+          "source": "v300manual",
+          "where": "Exterior face of the J-channel on TRINSIC_2130J_HS_1in_J-Channel (1 inch fin setback with J-channel). The J lips over the stucco. The buried stucco-key fin is not this wider face.",
+          "estimate": false
+        },
+        "V400": {
+          "in": 1,
+          "label": "1",
+          "source": "v400manual",
+          "where": "1 inch contoured J-channel listed with the 1-3/8 inch nail-fin setback. That is the visible stucco trim. A 3/4 inch flat J and a 2 inch brickmold are also offered; this uses the 1 inch contour.",
+          "estimate": false
+        },
+        "A100": {
+          "in": 1.625,
+          "label": "1-5/8",
+          "source": "a100pic",
+          "where": "Flush-fin horizontal section: 1-5/8 in (41 mm) fin outside the window dimension, and unobstructed glass 1-3/4 in (44 mm) in from the window dimension (glass width = window width \u2212 3.500 in). The fin laps the old aluminum frame. Grooves at 1/2 and 1 inch are for trimming, from the product-guide frame chapter. The 3/4 inch frame leg inside that 1-3/4 sightline is a best estimate so the fin reads as trim; the sash is the rest.",
+          "estimate": false,
+          "sightlineIn": 1.75,
+          "frameFaceIn": 0.75
+        },
+        "V250": {
+          "in": 1,
+          "label": "1",
+          "source": "v250manual",
+          "where": "The frame list includes a 1 inch fin setback with J-channel. The visible J face is taken as that 1 inch. A separate J-face callout was not on the page read.",
+          "estimate": true
+        }
+      }
+    },
+    "nailfin": {
+      "id": "nailfin",
+      "label": "Nail fin",
+      "customer": "Nail fin",
+      "lipIn": 0,
+      "where": "The fin is behind the finished wall, so the yard view matches the block frame. V300 fin is 1-1/16 inch at a 1-3/8 inch setback (architectural manual components chapter). V400 fin is 1-1/4 or 2 inches at a 1-3/8 inch setback (2017 manual). Andersen fin is the 1-3/8 inch flange setback; a 1 inch setback with stucco key is the stucco new-construction option and is also buried once the stucco is on."
+    }
+  },
+  "colors": {
+    "white": {
+      "customer": "White",
+      "bySeries": {
+        "V300": {
+          "hex": "#F4F4F1",
+          "source": "v300brochure",
+          "where": "Hardware-finish chip on the V300 brochure prints as white. Milgard's site says on-screen colors are approximate.",
+          "estimate": false
+        },
+        "V400": {
+          "hex": "#F4F4F1",
+          "source": "v400brochure",
+          "where": "Same vinyl white family as V300. The V400 brochure shows White beside Adobe and Black.",
+          "estimate": false
+        },
+        "A100": {
+          "hex": "#F1EEE5",
+          "source": "a100brochure",
+          "where": "Averaged from the White exterior chip on the 100 Series brochure color page. Andersen says printing cannot match the finish exactly. A white master is a recolor of the black showroom photos.",
+          "estimate": false
+        },
+        "V250": {
+          "hex": "#F4F4F1",
+          "source": "v250manual",
+          "where": "Style Line is offered in White. The hex matches the V300 vinyl white. No white showroom photo of V250 was in this set, so a white master is a recolor.",
+          "estimate": true
+        }
+      }
+    },
+    "black": {
+      "customer": "Black",
+      "bySeries": {
+        "V300": {
+          "hex": "#1A1A1A",
+          "source": "v300brochure",
+          "where": "Brochure chip prints black. The studio exterior photo data/overlay/V300_hslider_black.webp clusters near #181818 in the frame shadow, so the drawing uses a near-black that still takes a highlight. The showroom casement is the black master.",
+          "estimate": false
+        },
+        "V400": {
+          "hex": "#1A1A1A",
+          "source": "v400brochure",
+          "where": "Same black vinyl paint family as V300.",
+          "estimate": false
+        },
+        "A100": {
+          "hex": "#171E1D",
+          "source": "a100brochure",
+          "where": "Black exterior chip on the 100 Series brochure. The installed photo data/overlay/andersen100_picture_black.webp reads in the same near-black range.",
+          "estimate": false
+        },
+        "V250": {
+          "hex": "#1A1A1A",
+          "source": "showroom",
+          "where": "The Noble showroom V250 slider is black. The frame in that photo is the black master.",
+          "estimate": false
+        }
+      }
+    },
+    "adobe": {
+      "customer": "Adobe",
+      "bySeries": {
+        "V300": {
+          "hex": "#BDAC9A",
+          "source": "showroom",
+          "where": "Corrected from the Noble showroom V400 Adobe slider. The left jamb, away from the head highlight, samples as #BDAC9A (189, 172, 154). The older #C8A880 came from a brochure photo. Milgard says on-screen color is approximate. V300 Adobe masters are recolors toward this jamb.",
+          "estimate": true
+        },
+        "V400": {
+          "hex": "#BDAC9A",
+          "source": "showroom",
+          "where": "Same showroom V400 Adobe slider. This photo is the Adobe master. The 2016 Style Line manual calls the tan color Tan; this app keeps the name Adobe.",
+          "estimate": false
+        },
+        "V250": {
+          "hex": "#BDAC9A",
+          "source": "showroom",
+          "where": "V250 Tan is drawn as Adobe. No tan V250 photo was in this set, so the tan master is a recolor toward the V400 showroom jamb.",
+          "estimate": true
+        }
+      }
+    },
+    "sandtone": {
+      "customer": "Sandtone",
+      "bySeries": {
+        "A100": {
+          "hex": "#A29686",
+          "source": "showroom",
+          "where": "Left jamb of the Noble showroom Sandtone single hung samples as #A29686. The brochure chip averages closer to #B7A293; Andersen says printing cannot match the finish. This hex is the showroom frame. Black and white single-hung masters are recolors of this photo.",
+          "estimate": false
+        }
+      }
+    },
+    "bronze-anodized": {
+      "customer": "Bronze Anodized",
+      "bySeries": {
+        "A250": {
+          "hex": "#605F6B",
+          "source": "showroom",
+          "where": "Left jamb of the Noble showroom A250 single hung samples as #605F6B. The installed exterior photo is darker in daylight, about #1C2127. The swatch stays the showroom sample.",
+          "estimate": false
+        },
+        "8200": {
+          "hex": "#222A30",
+          "source": "iwc8200",
+          "where": "Jamb of the installed Ambassador picture window, IMG 7229. Bronze anodized reads near-black outdoors. Not a printed chip.",
+          "estimate": false
+        }
+      }
+    },
+    "clear-anodized": {
+      "customer": "Clear Anodized",
+      "bySeries": {
+        "A250": {
+          "hex": "#C6C8C6",
+          "source": "a250manual",
+          "where": "Clear anodized is the other A250 finish in the manual. No clear showroom photo was in this set, so the hex is a light mill-finish candidate and the master is a recolor.",
+          "estimate": true
+        }
+      }
+    }
+  },
+  "grids": {
+    "barIn": {
+      "in": 0.625,
+      "label": "5/8",
+      "where": "Flat bar width is measured on the showroom photos once the frame is scaled to the published sightline. Andersen picture bars and the V400 Adobe grids are both near 5/8 inch. 5/8 remains the drawing width.",
+      "estimate": true
+    },
+    "prairieInsetIn": {
+      "in": 4,
+      "label": "4",
+      "where": "Prairie inset is not dimensioned in the sources above. 4 inches from the glass edge is a best estimate.",
+      "estimate": true
+    }
+  }
+}
