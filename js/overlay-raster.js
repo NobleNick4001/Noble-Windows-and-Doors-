@@ -431,7 +431,7 @@ function rotate(src) {
   return data;
 }
 
-function axisCuts(masterLen, frameNear, frameFar, rails, targetLen, targetNear, targetFar, targetRail) {
+function axisCuts(masterLen, frameNear, frameFar, rails, targetLen, targetNear, targetFar, scale) {
   const src = [0, frameNear];
   const dst = [0, targetNear];
   const inner0 = frameNear;
@@ -441,9 +441,13 @@ function axisCuts(masterLen, frameNear, frameFar, rails, targetLen, targetNear, 
   const t1 = targetLen - targetFar;
   const kept = (rails || []).filter((p) => p && p[1] > p[0] + 1).slice().sort((a, b) => a[0] - b[0]);
   for (const rail of kept) {
-    const a = t0 + ((rail[0] - inner0) / span) * (t1 - t0);
-    const b = t0 + ((rail[1] - inner0) / span) * (t1 - t0);
-    if (b - a < 2 || a <= t0 + 2 || b >= t1 - 2) continue;
+    const thick = Math.max(2, (rail[1] - rail[0]) * scale);
+    const frac = (((rail[0] + rail[1]) / 2) - inner0) / span;
+    let a = t0 + frac * (t1 - t0) - thick / 2;
+    let b = a + thick;
+    if (a < t0 + 1) { a = t0 + 1; b = a + thick; }
+    if (b > t1 - 1) { b = t1 - 1; a = Math.max(t0 + 1, b - thick); }
+    if (b - a < 2 || a <= t0 || b >= t1) continue;
     src.push(rail[0], rail[1]);
     dst.push(a, b);
   }
@@ -505,18 +509,21 @@ function paintMaster(img, source, box) {
   const f = g.framePx || { left: 8, right: 8, top: 8, bottom: 8 };
   const srcMed = Math.max(1, (Number(f.left) + Number(f.right) + Number(f.top) + Number(f.bottom)) / 4);
   const { ox, oy, fw, fh, ppi, lay, lipPx } = box;
-  const scale = (lay.sight * ppi) / srcMed;
-  const clampW = Math.max(2, Math.floor(fw * 0.42));
-  const clampH = Math.max(2, Math.floor(fh * 0.42));
-  const tL = Math.max(2, Math.min(clampW, Math.round(f.left * scale)));
-  const tR = Math.max(2, Math.min(clampW, Math.round(f.right * scale)));
-  const tT = Math.max(2, Math.min(clampH, Math.round(f.top * scale)));
-  const tB = Math.max(2, Math.min(clampH, Math.round(f.bottom * scale)));
+  const ppiMaster = Number(g.pixelsPerInch) || (srcMed / Math.max(0.5, Number(g.bandIn) || lay.sight || 2.5));
+  let scale = ppi / ppiMaster;
+  const fit = Math.min(
+    (fw * 0.46) / Math.max(1, Number(f.left) || 1, Number(f.right) || 1),
+    (fh * 0.46) / Math.max(1, Number(f.top) || 1, Number(f.bottom) || 1),
+  );
+  if (scale > fit) scale = fit;
+  const tL = Math.max(2, Math.round(Number(f.left) * scale));
+  const tR = Math.max(2, Math.round(Number(f.right) * scale));
+  const tT = Math.max(2, Math.round(Number(f.top) * scale));
+  const tB = Math.max(2, Math.round(Number(f.bottom) * scale));
   const railsX = (g.meetingStileXPx || []).filter((p) => p && p[1] > p[0]);
   const railsY = (g.meetingRailYPx || []).filter((p) => p && p[1] > p[0]);
-  const meetPx = Math.max(3, Math.round(lay.meet * ppi));
-  const xC = axisCuts(source.width, f.left, f.right, railsX, fw, tL, tR, meetPx);
-  const yC = axisCuts(source.height, f.top, f.bottom, railsY, fh, tT, tB, meetPx);
+  const xC = axisCuts(source.width, f.left, f.right, railsX, fw, tL, tR, scale);
+  const yC = axisCuts(source.height, f.top, f.bottom, railsY, fh, tT, tB, scale);
   if (lipPx > 1) {
     const face = (g.frameMedian && g.frameMedian.length === 3) ? g.frameMedian : [180, 180, 176];
     for (let y = -lipPx; y < fh + lipPx; y++) {
@@ -549,12 +556,12 @@ function paintMaster(img, source, box) {
       const lower = j >= 3;
       panes.push({
         x: ox + x0, y: oy + y0, w: x1 - x0, h: y1 - y0,
-        screen: false,
+        right, lower, screen: false,
       });
     }
   }
-  if (!panes.length) panes.push({ x: ox + tL, y: oy + tT, w: Math.max(2, fw - tL - tR), h: Math.max(2, fh - tT - tB) });
-  return panes;
+  if (!panes.length) panes.push({ x: ox + tL, y: oy + tT, w: Math.max(2, fw - tL - tR), h: Math.max(2, fh - tT - tB), right: false, lower: false });
+  return { panes, members: { left: tL, right: tR, top: tT, bottom: tB } };
 }
 
 export function renderWindowRaster(specs, opts, source, env = {}) {
@@ -584,10 +591,13 @@ export function renderWindowRaster(specs, opts, source, env = {}) {
   const hideOld = opts.hideOld === true;
   const face = (source?.guide?.frameMedian && source.guide.frameMedian.length === 3) ? source.guide.frameMedian : base;
   let panes = [];
+  let members = null;
   const mastered = !!(source?.guide && source?.data);
   if (mastered) {
     const useLip = (source.guide.includesFin && (opts.frame === 'block' || opts.frame === 'nailfin')) ? 0 : lipPx;
-    panes = paintMaster(img, source, { ox, oy, fw, fh, ppi, lay, lipPx: useLip, type: opts.type, frame: opts.frame });
+    const painted = paintMaster(img, source, { ox, oy, fw, fh, ppi, lay, lipPx: useLip, type: opts.type, frame: opts.frame });
+    panes = painted.panes;
+    members = painted.members;
   } else {
     if (lipPx > 1) drawLip(img, ox, oy, fw, fh, lipPx, base, balance);
     const g = geom?.glasses || [];
@@ -616,7 +626,7 @@ export function renderWindowRaster(specs, opts, source, env = {}) {
 
   const outerX = ox - lipPx;
   const outerY = oy - lipPx;
-  contactShadow(img, outerX, outerY, fw + lipPx * 2, fh + lipPx * 2, 2);
+  if (!mastered) contactShadow(img, outerX, outerY, fw + lipPx * 2, fh + lipPx * 2, 2);
 
   if (!mastered) {
     for (let y = 0; y < pxH; y += 1) {
@@ -639,5 +649,7 @@ export function renderWindowRaster(specs, opts, source, env = {}) {
     data,
     layout: lay,
     frameRect: { x: pad + lay.lip, y: pad + lay.lip, w: lay.widthIn, h: lay.heightIn },
+    glassRects: panes,
+    members,
   };
 }

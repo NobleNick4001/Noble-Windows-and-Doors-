@@ -1399,11 +1399,11 @@
    "heightPx": 789,
    "bandIn": 2.5625,
    "includesFin": false,
-   "note": "Installed V300 XO, white, Z-bar on stucco (IMG 3157). Frame only; the Z-bar lip is drawn from the 1-1/2 inch Trinsic section.",
+   "note": "Installed V300 XO, white, Z-bar on stucco (IMG 3157). Frame only; the Z-bar lip is drawn from the 1-1/2 inch Trinsic section. The head matches the jamb; the old crop had cut it short.",
    "framePx": {
     "left": 33,
     "right": 64,
-    "top": 18,
+    "top": 33,
     "bottom": 48
    },
    "glassRectsPx": [],

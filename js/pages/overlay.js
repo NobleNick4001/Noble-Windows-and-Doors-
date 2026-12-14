@@ -1,7 +1,7 @@
 import { h, toast, estimates, uid, typeName, grilleKind } from '../core.js';
 import {
-  renderWindowRaster, productFile, warp, outerQuad, coverOldFrame, frameFaceFrom, estimateGlassQuads, usesDrawing, paintSampleHouse, sampleOpening,
-  specSeriesId, frameOffered, layoutWindow,
+  renderWindowRaster, productFile, warp, outerQuad, usesDrawing,
+  specSeriesId, frameOffered, layoutWindow, homography, mapPoint,
 } from '../overlay-render.js';
 
 const MAXPX = 2000;
@@ -37,6 +37,11 @@ const S = {
   selected: 0,
   coarse: false,
   step: 1,
+  pxPerIn: 4,
+  rot: 0,
+  advanced: false,
+  cx: 0,
+  cy: 0,
 };
 const images = new Map();
 const drawn = new Map();
@@ -63,6 +68,27 @@ function loadMasters() {
   return mastersPromise;
 }
 let mastersPromise = null;
+let desertPromise = null;
+let desertPixels = null;
+function loadDesert() {
+  if (!desertPromise) {
+    desertPromise = new Promise((resolve) => {
+      const im = new Image();
+      im.onload = () => {
+        const c = document.createElement('canvas');
+        c.width = im.naturalWidth;
+        c.height = im.naturalHeight;
+        const g = c.getContext('2d');
+        g.drawImage(im, 0, 0);
+        desertPixels = g.getImageData(0, 0, c.width, c.height);
+        resolve(desertPixels);
+      };
+      im.onerror = () => resolve(null);
+      im.src = 'data/overlay/desert-reflection.webp';
+    });
+  }
+  return desertPromise;
+}
 function loadSpecs() {
   if (!specsPromise) {
     specsPromise = fetch('data/overlay-specs.json').then((r) => {
@@ -101,12 +127,31 @@ function masterRec() {
   const id = specSeriesId(S.series);
   return S.masters?.masters?.find((m) => m.series === id && m.style === S.type && m.color === S.color) || null;
 }
+function fullGuide(rec) {
+  if (!rec) return rec;
+  if (rec.framePx && Number(rec.pixelsPerInch) > 0) return rec;
+  const base = S.masters?.masters?.find((m) => m.id === rec.recoloredFrom);
+  if (!base) return rec;
+  return {
+    ...base,
+    ...rec,
+    framePx: rec.framePx || base.framePx,
+    pixelsPerInch: Number(rec.pixelsPerInch) > 0 ? rec.pixelsPerInch : base.pixelsPerInch,
+    meetingStileXPx: rec.meetingStileXPx?.length ? rec.meetingStileXPx : base.meetingStileXPx,
+    meetingRailYPx: rec.meetingRailYPx?.length ? rec.meetingRailYPx : base.meetingRailYPx,
+    glassRectsPx: rec.glassRectsPx?.length ? rec.glassRectsPx : base.glassRectsPx,
+    bandIn: rec.bandIn || base.bandIn,
+    includesFin: rec.includesFin ?? base.includesFin,
+    widthPx: rec.widthPx || base.widthPx,
+    heightPx: rec.heightPx || base.heightPx,
+  };
+}
 function snap() {
-  if (drawingOn()) {
-    const s = S.specs.series[specSeriesId(S.series)];
-    if (s && !s.colors.includes(S.color)) S.color = s.colors[0];
-    if (s && !s.styles.includes(S.type)) S.type = s.styles[0];
-    if (!frameOffered(S.specs, S.series, S.frame)) S.frame = 'block';
+  const s = S.specs && S.specs.series[specSeriesId(S.series)];
+  if (s) {
+    if (!s.colors.includes(S.color)) S.color = s.colors[0];
+    if (!s.styles.includes(S.type)) S.type = s.styles[0];
+    if (!frameOffered(S.specs, S.series, S.frame)) S.frame = (s.frames && s.frames[0]) || 'block';
     S.zbar = S.frame === 'zbar';
     return;
   }
@@ -237,7 +282,7 @@ function ensureDrawn() {
     c.height = im.naturalHeight;
     const g = c.getContext('2d');
     g.drawImage(im, 0, 0);
-    const source = { width: c.width, height: c.height, data: g.getImageData(0, 0, c.width, c.height).data, guide: rec };
+    const source = { width: c.width, height: c.height, data: g.getImageData(0, 0, c.width, c.height).data, guide: fullGuide(rec) };
     const barFile = rec.origin === 'photo' || rec.origin === 'derived' || rec.origin === 'recolor'
       ? (S.masters?.bars?.[rec.series === 'A100' ? 'a100' : 'milgard'])
       : '';
@@ -357,11 +402,11 @@ export function render(root) {
   const fileIn = h('input', { type: 'file', accept: 'image/*', hidden: true, id: 'ov-file', onchange: (e) => loadFile(e.target.files[0]) });
   const camIn = h('input', { type: 'file', accept: 'image/*', capture: 'environment', hidden: true, id: 'ov-cam', onchange: (e) => loadFile(e.target.files[0]) });
   const steps = h('div', { class: 'ov-steps', id: 'ov-steps' },
-    stepBtn(1, 'Photo'), stepBtn(2, 'Place'), stepBtn(3, 'Window'));
+    stepBtn(1, 'Photo'), stepBtn(2, 'Size'), stepBtn(3, 'Window'));
   const top = h('div', { class: 'row gap wrap' },
     h('button', { class: 'btn primary', id: 'ov-take', type: 'button', onclick: () => camIn.click() }, 'Take photo'),
     h('button', { class: 'btn', id: 'ov-choose', type: 'button', onclick: () => fileIn.click() }, 'Choose photo'),
-    h('button', { class: 'btn', id: 'ov-sample', type: 'button', onclick: sample }, 'Use sample photo'),
+    h('button', { class: 'btn', id: 'ov-sample', type: 'button', onclick: sample }, 'Use house photo'),
     fileIn, camIn);
   wrap.append(h('h1', {}, 'Window photo'), steps, top, h('div', { class: 'two ovtwo' }, h('div', {}, stage, empty), controls));
   root.replaceChildren(wrap);
@@ -394,30 +439,40 @@ export function render(root) {
     S.original = false;
     S.compare = 1;
     S.corners = defaultCorners(c.width, c.height);
+    placeFresh();
     S.step = 2;
     layout();
   }
+  function placeFresh() {
+    if (!S.photo) return;
+    const wIn = Number(S.w) || 36;
+    S.pxPerIn = (S.photo.width * 0.8) / wIn;
+    S.cx = S.photo.width * 0.5;
+    S.cy = S.photo.height * 0.5;
+    S.rot = 0;
+  }
   function sample() {
-    const c = document.createElement('canvas');
-    c.width = 1600;
-    c.height = 1100;
-    paintSampleHouse(c.getContext('2d'), c.width, c.height);
     const im = new Image();
     im.onload = () => {
       setPhoto(im);
-      S.corners = sampleOpening(S.photo.width, S.photo.height);
       S.series = 'V300';
       S.type = 'hslider';
-      S.color = 'white';
+      S.color = 'adobe';
       S.frame = 'block';
-      S.w = 48;
-      S.h = 36;
+      S.w = 49.5;
+      S.h = 48.2;
       S.zbar = false;
+      const sc = S.photo.width / (im.naturalWidth || im.width);
+      // Outer frame, including the head casing. The stored glass corners sit inside this.
+      const raw = [[73, 478], [568, 478], [568, 960], [73, 960]];
+      const xs = raw.map((p) => p[0] * sc);
+      const ys = raw.map((p) => p[1] * sc);
+      coverBox(Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys));
       draw();
       syncControls();
     };
-    im.src = c.toDataURL('image/jpeg', 0.85);
-    S.name = 'sample';
+    im.src = '/assets/gallery/milgard-v400-tuscany-02.jpg';
+    S.name = 'front';
   }
 
   function layout() {
@@ -447,7 +502,8 @@ export function render(root) {
       g.rect(0, 0, S.photo.width * cut, S.photo.height);
       g.clip();
     }
-    paintWindow(g, forExport ? 1 : (S.coarse ? 3 : 1));
+    if (!S.advanced) syncRect();
+    paintWindow(g, 1);
     g.restore();
     if (!forExport && cut > 0.02 && cut < 0.995) {
       const x = S.photo.width * cut;
@@ -463,28 +519,185 @@ export function render(root) {
       g.stroke();
       g.restore();
     }
-    if (!forExport && cut > 0.9) drawHandles(g);
+    if (!forExport && cut > 0.9 && S.advanced) drawHandles(g);
+    canvas.dataset.cx = String(S.cx || 0);
+    canvas.dataset.cy = String(S.cy || 0);
+    canvas.dataset.fw = String((Number(S.w) || 0) * (S.pxPerIn || 0));
+    canvas.dataset.fh = String((Number(S.h) || 0) * (S.pxPerIn || 0));
+  }
+  function syncRect() {
+    const hw = ((Number(S.w) || 36) * S.pxPerIn) / 2;
+    const hh = ((Number(S.h) || 48) * S.pxPerIn) / 2;
+    const c = Math.cos(S.rot || 0);
+    const s = Math.sin(S.rot || 0);
+    const p = (x, y) => ({ x: S.cx + x * c - y * s, y: S.cy + x * s + y * c });
+    S.corners = [p(-hw, -hh), p(hw, -hh), p(hw, hh), p(-hw, hh)];
+  }
+  function coverBox(x0, y0, x1, y1) {
+    const bw = Math.max(20, x1 - x0);
+    const bh = Math.max(20, y1 - y0);
+    S.cx = (x0 + x1) / 2;
+    S.cy = (y0 + y1) / 2;
+    S.rot = 0;
+    const wIn = Number(S.w) || 36;
+    const hIn = Number(S.h) || 48;
+    S.pxPerIn = Math.max(bw / wIn, bh / hIn) * 1.038;
+    syncRect();
+  }
+  function ambientShade(corners) {
+    const x0 = Math.min(...corners.map((p) => p.x));
+    const y0 = Math.min(...corners.map((p) => p.y));
+    const x1 = Math.max(...corners.map((p) => p.x));
+    const y1 = Math.max(...corners.map((p) => p.y));
+    const c = document.createElement('canvas');
+    c.width = 16;
+    c.height = 10;
+    const g = c.getContext('2d');
+    const side = Math.min(48, Math.max(8, x0));
+    g.drawImage(S.photo, Math.max(0, x0 - side), y0, side, Math.max(8, y1 - y0), 0, 0, 8, 10);
+    const below = Math.min(48, Math.max(0, S.photo.height - y1));
+    if (below > 6) g.drawImage(S.photo, x0, y1, Math.max(8, x1 - x0), below, 8, 0, 8, 10);
+    const data = g.getImageData(0, 0, 16, 10).data;
+    let sum = 0;
+    let n = 0;
+    for (let i = 0; i < data.length; i += 16) {
+      const y = data[i] * 0.2126 + data[i + 1] * 0.7152 + data[i + 2] * 0.0722;
+      if (y < 25) continue;
+      sum += y;
+      n++;
+    }
+    const luma = n ? sum / n : 150;
+    return Math.max(0.5, Math.min(1, luma / 210));
+  }
+  function sampleDesert(u, v) {
+    const src = desertPixels;
+    const w = src.width;
+    const h = src.height;
+    const x = Math.max(0, Math.min(w - 1.001, u * (w - 1)));
+    const y = Math.max(0, Math.min(h - 1.001, v * (h - 1)));
+    const x0 = Math.floor(x);
+    const y0 = Math.floor(y);
+    const tx = x - x0;
+    const ty = y - y0;
+    const d = src.data;
+    const row = w * 4;
+    const i00 = (y0 * w + x0) * 4;
+    const i10 = i00 + 4;
+    const i01 = i00 + row;
+    const i11 = i01 + 4;
+    const mix = (a, b, t) => a + (b - a) * t;
+    return [
+      mix(mix(d[i00], d[i10], tx), mix(d[i01], d[i11], tx), ty),
+      mix(mix(d[i00 + 1], d[i10 + 1], tx), mix(d[i01 + 1], d[i11 + 1], tx), ty),
+      mix(mix(d[i00 + 2], d[i10 + 2], tx), mix(d[i01 + 2], d[i11 + 2], tx), ty),
+    ];
+  }
+  function glassOpenings(made) {
+    const drawn = made.drawn;
+    const rects = drawn.glassRects || [];
+    const fr = drawn.frameRect;
+    if (!rects.length || !fr) return [];
+    const p = drawn.ppi;
+    const src = [
+      { x: fr.x * p, y: fr.y * p },
+      { x: (fr.x + fr.w) * p, y: fr.y * p },
+      { x: (fr.x + fr.w) * p, y: (fr.y + fr.h) * p },
+      { x: fr.x * p, y: (fr.y + fr.h) * p },
+    ];
+    const H = homography(src, S.corners);
+    if (!H) return [];
+    return rects.map((r) => {
+      const x0 = r.x - 1;
+      const y0 = r.y - 1;
+      const x1 = r.x + r.w + 1;
+      const y1 = r.y + r.h + 1;
+      return {
+        quad: [mapPoint(H, x0, y0), mapPoint(H, x1, y0), mapPoint(H, x1, y1), mapPoint(H, x0, y1)],
+        right: !!r.right,
+        lower: !!r.lower,
+      };
+    });
+  }
+  function paintReflection(img, openings) {
+    const q = S.corners;
+    const tl = q[0];
+    const ux = q[1].x - tl.x;
+    const uy = q[1].y - tl.y;
+    const vx = q[3].x - tl.x;
+    const vy = q[3].y - tl.y;
+    const ulen2 = ux * ux + uy * uy || 1;
+    const vlen2 = vx * vx + vy * vy || 1;
+    const shiftU = 6 / Math.sqrt(ulen2);
+    const shiftV = 6 / Math.sqrt(vlen2);
+    const shade = ambientShade(q);
+    const tint = [24, 38, 36];
+    const k = 0.44;
+    const d = img.data;
+    const w = img.width;
+    const hasDesert = !!desertPixels;
+    for (let y = 0; y < img.height; y++) {
+      for (let x = 0; x < w; x++) {
+        const i = (y * w + x) * 4;
+        const pt = { x: x + 0.5, y: y + 0.5 };
+        let hit = null;
+        for (let n = 0; n < openings.length; n++) {
+          if (inQuad(pt, openings[n].quad)) { hit = openings[n]; break; }
+        }
+        if (!hit) continue;
+        const px = x + 0.5 - tl.x;
+        const py = y + 0.5 - tl.y;
+        let u = (px * ux + py * uy) / ulen2;
+        let v = (px * vx + py * vy) / vlen2;
+        if (hit.right) u += shiftU;
+        if (hit.lower) v += shiftV;
+        u = Math.max(0, Math.min(1, u));
+        v = Math.max(0, Math.min(1, v));
+        let r = tint[0];
+        let g = tint[1];
+        let b = tint[2];
+        if (hasDesert) {
+          const lift = (0.68 + 0.48 * (1 - v)) * shade;
+          const src = sampleDesert(1 - u, v);
+          const l = src[0] * 0.2126 + src[1] * 0.7152 + src[2] * 0.0722;
+          const sat = 0.76;
+          const sr = (l + (src[0] - l) * sat) * lift;
+          const sg = (l + (src[1] - l) * sat) * lift;
+          const sb = (l + (src[2] - l) * sat) * lift;
+          const screen = (base, refl) => 255 - ((255 - base) * (255 - Math.max(0, Math.min(255, refl)))) / 255;
+          r = tint[0] * (1 - k) + screen(tint[0], sr) * k;
+          g = tint[1] * (1 - k) + screen(tint[1], sg) * k;
+          b = tint[2] * (1 - k) + screen(tint[2], sb) * k;
+          const diag = u * 0.62 + v * 0.38;
+          const band = Math.exp(-((diag - 0.36) * (diag - 0.36)) / 0.02);
+          const sheen = band * 11 * shade;
+          r += sheen;
+          g += sheen;
+          b += sheen * 0.92;
+        }
+        d[i] = Math.max(0, Math.min(255, Math.round(r)));
+        d[i + 1] = Math.max(0, Math.min(255, Math.round(g)));
+        d[i + 2] = Math.max(0, Math.min(255, Math.round(b)));
+        d[i + 3] = 255;
+      }
+    }
   }
   function paintWindow(g, step) {
     const made = ensureDrawn();
-    if (made) {
-      const quad = outerQuad(S.corners, made.drawn);
+    if (made && S.corners) {
       const layer = document.createElement('canvas');
       layer.width = g.canvas.width;
       layer.height = g.canvas.height;
       const lg = layer.getContext('2d');
-      warp(lg, made.canvas, quad, S.opacity, step);
       const img = lg.getImageData(0, 0, layer.width, layer.height);
-      const photoPx = g.getImageData(0, 0, g.canvas.width, g.canvas.height);
-      const glasses = estimateGlassQuads(photoPx.data, g.canvas.width, g.canvas.height, S.corners);
-      coverOldFrame(img.data, layer.width, layer.height, S.corners, glasses, frameFaceFrom(img.data, layer.width, layer.height));
+      paintReflection(img, glassOpenings(made));
       lg.putImageData(img, 0, 0);
+      warp(lg, made.canvas, outerQuad(S.corners, made.drawn), S.opacity, 1, 'frame');
       g.drawImage(layer, 0, 0);
       return;
     }
     if (drawingOn()) return;
     const im = asCanvas(windowImage());
-    if (im) warp(g, im, S.corners, S.opacity, step);
+    if (im && S.corners) warp(g, im, S.corners, S.opacity, step);
   }
   function drawHandles(g) {
     const q = S.corners;
@@ -574,10 +787,41 @@ export function render(root) {
     S.corners = rectCorners(left, top, bw, bh).map(clampCorner);
     S.selected = index;
   }
+  const pointers = new Map();
+  function hitWindow(p) {
+    const dx = p.x - S.cx;
+    const dy = p.y - S.cy;
+    const c = Math.cos(-(S.rot || 0));
+    const s = Math.sin(-(S.rot || 0));
+    const x = dx * c - dy * s;
+    const y = dx * s + dy * c;
+    const hw = ((Number(S.w) || 36) * S.pxPerIn) / 2;
+    const hh = ((Number(S.h) || 48) * S.pxPerIn) / 2;
+    return Math.abs(x) <= hw * 1.08 && Math.abs(y) <= hh * 1.08;
+  }
+  function pinchScale() {
+    const pts = [...pointers.values()];
+    if (pts.length < 2 || !S.drag || S.drag.mode !== 'pinch') return;
+    const dist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y) || 1;
+    S.pxPerIn = Math.min(40, Math.max(0.15, S.drag.pxPerIn * (dist / S.drag.dist)));
+    draw();
+  }
   canvas.addEventListener('pointerdown', (e) => {
-    if (!S.photo || S.original || !S.corners || S.compare < 0.9) return;
+    if (!S.photo || S.original || S.compare < 0.9) return;
     canvas.setPointerCapture(e.pointerId);
     const p = toCanvas(e);
+    pointers.set(e.pointerId, p);
+    if (!S.advanced) {
+      if (pointers.size >= 2) {
+        const pts = [...pointers.values()];
+        S.drag = { mode: 'pinch', dist: Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y) || 1, pxPerIn: S.pxPerIn };
+      } else if (hitWindow(p)) {
+        S.drag = { mode: 'move', pointer: e.pointerId, x: p.x, y: p.y, cx: S.cx, cy: S.cy };
+      } else S.drag = null;
+      draw();
+      return;
+    }
+    if (!S.corners) return;
     const corner = hitCorner(p);
     if (corner >= 0) {
       S.selected = corner;
@@ -585,35 +829,59 @@ export function render(root) {
       paintLoupe(e.clientX, e.clientY, S.corners[corner]);
     } else if (inQuad(p, S.corners)) S.drag = { mode: 'move', pointer: e.pointerId, x: p.x, y: p.y, corners: S.corners.map((c) => ({ ...c })) };
     else S.drag = null;
-    S.coarse = !!S.drag;
     draw();
   });
   canvas.addEventListener('pointermove', (e) => {
-    if (!S.drag || S.drag.pointer !== e.pointerId) return;
+    if (!pointers.has(e.pointerId) && !(S.drag && S.drag.pointer === e.pointerId)) return;
     const p = toCanvas(e);
+    if (pointers.has(e.pointerId)) pointers.set(e.pointerId, p);
+    if (!S.advanced && S.drag?.mode === 'pinch') { pinchScale(); return; }
+    if (!S.drag || (S.drag.pointer && S.drag.pointer !== e.pointerId)) return;
+    if (!S.advanced && S.drag.mode === 'move') {
+      S.cx = S.drag.cx + (p.x - S.drag.x);
+      S.cy = S.drag.cy + (p.y - S.drag.y);
+      draw();
+      return;
+    }
     if (S.drag.mode === 'corner') {
       if (S.lock) moveLocked(S.drag.index, p);
       else S.corners[S.drag.index] = clampCorner(p);
       S.selected = S.drag.index;
       paintLoupe(e.clientX, e.clientY, S.corners[S.selected]);
-    } else {
+    } else if (S.drag.corners) {
       const dx = p.x - S.drag.x, dy = p.y - S.drag.y;
       S.corners = S.drag.corners.map((c) => clampCorner({ x: c.x + dx, y: c.y + dy }));
     }
     draw();
   });
   const up = (e) => {
-    if (!S.drag || S.drag.pointer !== e.pointerId) return;
+    pointers.delete(e.pointerId);
+    if (S.drag?.mode === 'pinch' && pointers.size >= 2) return;
+    if (S.drag?.mode === 'pinch' && pointers.size === 1) {
+      const left = [...pointers.entries()][0];
+      S.drag = { mode: 'move', pointer: left[0], x: left[1].x, y: left[1].y, cx: S.cx, cy: S.cy };
+      return;
+    }
+    if (S.drag && S.drag.pointer && S.drag.pointer !== e.pointerId) return;
     S.drag = null;
     S.coarse = false;
     hideLoupe();
     const names = ['Top left', 'Top right', 'Bottom right', 'Bottom left'];
     const label = document.getElementById('ov-corner-name');
-    if (label) label.textContent = 'Selected corner: ' + names[S.selected || 0];
+    if (label && S.advanced) label.textContent = 'Selected corner: ' + names[S.selected || 0];
     draw();
   };
   canvas.addEventListener('pointerup', up);
   canvas.addEventListener('pointercancel', up);
+  canvas.addEventListener('wheel', (e) => {
+    if (S.advanced || !S.photo) return;
+    e.preventDefault();
+    const factor = e.deltaY > 0 ? 0.96 : 1.04;
+    S.pxPerIn = Math.min(40, Math.max(0.15, S.pxPerIn * factor));
+    draw();
+    const slider = document.getElementById('ov-scale');
+    if (slider) slider.value = String(Math.round(S.pxPerIn * 10) / 10);
+  }, { passive: false });
 
   function nudge(dx, dy) {
     if (!S.corners || !S.photo) return;
@@ -635,15 +903,44 @@ export function render(root) {
   function photoStep() {
     return [
       h('h3', {}, '1 · Photo'),
-      h('p', {}, 'Take the wall straight on if you can. A little angle is fine. You will set the corners next.'),
-      S.photo ? h('button', { type: 'button', class: 'btn primary xl', onclick: () => { S.step = 2; syncControls(); } }, 'Next: place the corners') : h('p', { class: 'ov-empty-note' }, 'No photo yet. Use the buttons above.'),
+      h('p', {}, 'Stand straight in front of the window for the best fit. Next you enter the size and drag the window into place.'),
+      S.photo ? h('button', { type: 'button', class: 'btn primary xl', onclick: () => { S.step = 2; syncControls(); } }, 'Next: size and place') : h('p', { class: 'ov-empty-note' }, 'No photo yet. Use the buttons above.'),
     ];
+  }
+  function sizeField(id, label, key) {
+    return h('label', { class: 'field ov-size-field' },
+      h('span', { class: 'lbl' }, label),
+      h('input', {
+        id, type: 'number', inputmode: 'decimal', min: '8', max: '240', step: '0.125', value: String(S[key] || ''),
+        onchange: (e) => {
+          const n = Number(e.target.value);
+          if (n > 0) S[key] = n;
+          drawn.clear();
+          const read = document.getElementById('ov-size-read');
+          if (read) read.textContent = trimNum(S.w) + ' × ' + trimNum(S.h) + ' in. Proportions stay locked.';
+          draw();
+        },
+      }));
   }
   function placeStep() {
     const names = ['Top left', 'Top right', 'Bottom right', 'Bottom left'];
-    return [
-      h('h3', {}, '2 · Place'),
-      h('p', {}, 'Drag each corner to the opening. Z-bar and stucco fin draw outside the corners, over the wall.'),
+    const simple = [
+      h('h3', {}, '2 · Size, then drag'),
+      h('p', {}, 'Enter the window size. Drag it over the old window. Pinch, or use the slider, to scale it. The shape stays locked.'),
+      h('div', { class: 'ov-size' },
+        sizeField('ov-width', 'Width (in)', 'w'),
+        sizeField('ov-height', 'Height (in)', 'h')),
+      h('p', { class: 'fine', id: 'ov-size-read' }, `${trimNum(S.w)} × ${trimNum(S.h)} in. Proportions stay locked.`),
+      h('label', { class: 'field' }, h('span', { class: 'lbl' }, 'Scale'), h('input', {
+        type: 'range', id: 'ov-scale', min: '0.4', max: '60', step: '0.1', value: String(Math.round(S.pxPerIn * 10) / 10),
+        oninput: (e) => { S.pxPerIn = parseFloat(e.target.value); draw(); },
+      })),
+      h('label', { class: 'field' }, h('span', { class: 'lbl' }, 'Tilt'), h('input', {
+        type: 'range', id: 'ov-rot', min: '-8', max: '8', step: '0.1', value: String(Math.round((S.rot || 0) * 180 / Math.PI * 10) / 10),
+        oninput: (e) => { S.rot = parseFloat(e.target.value) * Math.PI / 180; draw(); },
+      })),
+    ];
+    const advanced = [
       h('p', { class: 'fine', id: 'ov-corner-name' }, 'Selected corner: ' + names[S.selected || 0]),
       h('div', { class: 'ov-nudge', id: 'ov-nudge' },
         h('button', { type: 'button', class: 'btn', 'aria-label': 'Nudge up', onclick: () => nudge(0, -1) }, '↑'),
@@ -655,7 +952,24 @@ export function render(root) {
         type: 'checkbox', id: 'ov-lock', checked: S.lock ? true : undefined,
         onchange: (e) => { S.lock = e.target.checked; if (S.lock) fitLocked(); draw(); },
       }), h('span', {}, 'Lock to the quote size')),
-      h('p', { class: 'fine' }, S.lock ? `Opening stays ${trimNum(S.w)} × ${trimNum(S.h)} in.` : 'Corners move freely. Turn the lock on to keep the quote width and height.'),
+    ];
+    return [
+      ...(S.advanced ? [h('h3', {}, '2 · Advanced corners')] : simple),
+      h('label', { class: 'check' }, h('input', {
+        type: 'checkbox', id: 'ov-advanced', checked: S.advanced ? true : undefined,
+        onchange: (e) => {
+          S.advanced = e.target.checked;
+          if (S.advanced && S.photo) {
+            const bw = (Number(S.w) || 36) * S.pxPerIn;
+            const bh = (Number(S.h) || 48) * S.pxPerIn;
+            S.corners = rectCorners(S.cx - bw / 2, S.cy - bh / 2, bw, bh);
+          }
+          hideLoupe();
+          draw();
+          syncControls();
+        },
+      }), h('span', {}, 'Advanced: 4-corner perspective')),
+      ...(S.advanced ? advanced : []),
       h('label', { class: 'field' }, h('span', { class: 'lbl' }, 'Before / after'), h('input', {
         type: 'range', id: 'ov-compare', min: '0', max: '1', step: '0.01', value: String(S.compare),
         oninput: (e) => { S.compare = parseFloat(e.target.value); S.original = false; draw(); },
@@ -756,8 +1070,8 @@ export function render(root) {
       })),
       sizeNote ? h('p', { class: 'fine' }, `Frame ${trimNum(S.w)} × ${trimNum(S.h)} in. Glass inset ${trimNum(sizeNote.sight)} in.` + (sizeNote.lip ? ` ${S.frame === 'zbar' ? 'Z-bar' : 'Stucco fin'} adds ${trimNum(sizeNote.lip)} in over the wall.` : '')) : null,
       drawingOn() ? h('p', { class: 'fine', id: 'ov-note' }, masterRec()
-        ? (masterRec().candidate ? 'Color is a recolor of a showroom photo. Corners mark the opening.' : 'Scaled from a showroom photo. Corners mark the opening.')
-        : 'This style still uses the older drawing. Corners mark the opening.') : (row?.approximate ? h('p', { class: 'ov-note', id: 'ov-note' }, row.note) : h('p', { class: 'fine', id: 'ov-note' }, 'This series still uses the photo library.')),
+        ? (masterRec().candidate ? 'Color is a recolor of a showroom photo. Drag the window on the Size step.' : 'Scaled from a showroom photo. Drag the window on the Size step.')
+        : 'This style still uses the older drawing.') : (row?.approximate ? h('p', { class: 'ov-note', id: 'ov-note' }, row.note) : h('p', { class: 'fine', id: 'ov-note' }, 'This series still uses the photo library.')),
     ];
   }
 
@@ -807,7 +1121,7 @@ export function render(root) {
   }
 
   layout();
-  Promise.all([loadManifest().catch(() => null), loadSpecs().catch(() => null), loadMasters().catch(() => null)]).then(([manifest, specs, masters]) => {
+  Promise.all([loadManifest().catch(() => null), loadSpecs().catch(() => null), loadMasters().catch(() => null), loadDesert().catch(() => null)]).then(([manifest, specs, masters]) => {
     if (manifest) S.manifest = manifest;
     if (specs) S.specs = specs;
     if (masters) S.masters = masters;
