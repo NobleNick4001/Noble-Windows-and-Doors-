@@ -190,7 +190,7 @@ const quoteRows = quoteTotalRows(quoteJob);
 check(quoteRows.map((r) => r.label).join('|') === 'Installation|Shipping|Sales tax', 'quote row order ' + quoteRows.map((r) => r.label).join('|'));
 check(!quoteRows.some((r) => /materials only|Materials subtotal|Windows & doors|margin/i.test(r.label)), 'quote has no materials breakdown');
 near(quoteJob.windows, 382.10 + blackDoor, 'quote materials', 0.02);
-near(quoteRows.find((r) => r.id === 'install').amount, 360 + 850, 'quote installation is labor only', 0.02);
+near(quoteRows.find((r) => r.id === 'install').amount, 385 + 850, 'quote installation is labor only', 0.02);
 near(quoteJob.materialsSub, quoteJob.taxable + quoteJob.tax + quoteJob.shipping, 'materials subtotal', 0.02);
 near(quoteJob.materialsSub + quoteJob.labor, quoteJob.total, 'total is materials subtotal plus installation', 0.02);
 near(quoteJob.tax, Math.round(quoteJob.windows * 0.091 * 100) / 100, 'tax is 9.1% of materials', 0.02);
@@ -227,7 +227,7 @@ check(priceWindow({ brand: 'milgard', series: 'A250', type: 'picture', color: 'b
 check(milgardQuote(data.milgardOnelink, { brand: 'milgard', series: 'A250', type: 'awning', w: 30, h: 24 }) === null, 'A250 awning is not priced');
 check(milgardQuote(data.milgardOnelink, { brand: 'milgard', series: 'A250', type: 'hslider', w: 48, h: 36, tempered: true }).errors.length > 0, 'A250 slider tempered is refused');
 const a250Job = totals({ lines: [{ brand: 'milgard', series: 'A250', type: 'picture', color: 'bronze-anodized', w: 48, h: 48, qty: 1, unit: 1465.92, install: { type: 'standard', surcharges: [] } }], extras: [], promoCode: '', stuccoRepair: { on: false } });
-near(a250Job.labor, 360, 'A250 window labor is the usual $360', 0.01);
+near(a250Job.labor, 385, 'A250 window labor is the usual $385', 0.01);
 
 // V300 Trinsic XO: 72" tall at every width, 17.75–84" wide. Heights over 60" use the tall sheet.
 const Eng = engineFor(data.milgardOnelink);
@@ -264,7 +264,7 @@ const zbar = materialUnitPrice({ brand: 'milgard', series: 'V300', type: 'hslide
 check(zbar > 871.91, 'Z-bar material stays on top of the white price ' + zbar);
 const black = win('V300', 'hslider', 48, 66, { color: 'bw' });
 check(black > 1117.56, 'tall tier still adds color ' + black);
-check(installUnit({ type: 'standard', surcharges: [] }) === 360, 'retrofit labor 360');
+check(installUnit({ type: 'standard', surcharges: [] }) === 385, 'retrofit labor 385');
 check(installUnit({ type: 'block', surcharges: [] }) === 380, 'block labor 380');
 check(installUnit({ type: 'stucco-fin', surcharges: [] }) === 400, 'nail fin labor 400');
 check(addonUnit({ type: 'standard', surcharges: ['oversize'] }) === 85, 'large unit 85');
@@ -359,7 +359,7 @@ check(withGlass === bare && bare > 0, 'glass grids and frame do not change the d
 check(quoteOf('V400', 'archtop', 36, 60).pricePending === true && quoteOf('V400', 'archtop', 36, 60).material === 0, 'arch top price stays pending');
 for (const type of ['dcasement', 'dshung', 'archtop']) {
   const line = { brand: 'milgard', series: 'V300', type, w: 36, h: 48 };
-  check(installUnit({ type: 'standard', surcharges: [] }, line) === 360, type + ' retrofit labor');
+  check(installUnit({ type: 'standard', surcharges: [] }, line) === 385, type + ' retrofit labor');
   check(installUnit({ type: 'block', surcharges: [] }, line) === 380, type + ' block labor');
   check(installUnit({ type: 'stucco-fin', surcharges: [] }, line) === 400, type + ' nail fin labor');
   check(addonUnit({ type: 'standard', surcharges: ['oversize'] }, line) === 85, type + ' large');
@@ -400,7 +400,7 @@ for (const color of ['bronze', 'bb']) {
 }
 const dshGlass = materialUnitPrice(dshLine('V300', 'ww', 60, 48, { tempered: true, grids: 'flat', obscure: 'p516', frame: 'zbar' }));
 check(dshGlass === materialUnitPrice(dshLine('V300', 'ww', 60, 48)), 'glass grids and frame do not change the double single hung price');
-check(installUnit({ type: 'standard', surcharges: [] }, dshLine('V300', 'ww', 60, 48)) === 360, 'labor stays off the material price');
+check(installUnit({ type: 'standard', surcharges: [] }, dshLine('V300', 'ww', 60, 48)) === 385, 'labor stays off the material price');
 check(dshMaterial('V250', 'ww', 19.99, 48).errors.some((e) => /Width/.test(e)), 'V250 under 20 wide blocked');
 check(dshMaterial('V250', 'ww', 20, 48).errors.length === 0 && dshMaterial('V250', 'ww', 90, 84).errors.length === 0, 'V250 20 and 90x84 allowed');
 check(dshMaterial('V250', 'ww', 90.01, 48).errors.some((e) => /Width/.test(e)), 'V250 over 90 wide blocked');
@@ -466,7 +466,7 @@ const naPrice = priceWindow({ brand: 'milgard', series: 'V300', type: 'arch_xox'
 check(naPrice?.unavailable === true && naPrice.unit == null, 'not available has no price');
 for (const type of ['arch_xo', 'arch_xox', 'arch_sh', 'arch_hr']) {
   const line = { brand: 'milgard', series: 'V400', type, w: 40, h: 60 };
-  check(installUnit({ type: 'standard', surcharges: [] }, line) === 360, type + ' retrofit labor');
+  check(installUnit({ type: 'standard', surcharges: [] }, line) === 385, type + ' retrofit labor');
   check(installUnit({ type: 'block', surcharges: [] }, line) === 380, type + ' block labor');
   check(installUnit({ type: 'stucco-fin', surcharges: [] }, line) === 400, type + ' nail fin labor');
   check(addonUnit({ type: 'standard', surcharges: ['oversize'] }, line) === 85, type + ' large');

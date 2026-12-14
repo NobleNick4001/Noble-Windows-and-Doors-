@@ -67,7 +67,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
       const px = await page.evaluate(() => ({ summary: document.querySelector('.eyebrow')?.textContent, w: document.querySelector('#price-window')?.textContent, i: document.querySelector('#price-install')?.textContent, math: document.querySelector('.math')?.textContent }));
       console.log('Andersen XO white 70x60 ->', JSON.stringify(px));
       if (px.w !== '$1,032.63') throw new Error('Andersen material spot-check failed: ' + px.w + ' (expected $1,032.63)');
-      if (px.i !== '$360.00') throw new Error('Labor should stay separate at $360, got ' + px.i);
+      if (px.i !== '$385.00') throw new Error('Labor should stay separate at $385, got ' + px.i);
     }
     await shot('15-andersen-calc');
     await ctx.close();

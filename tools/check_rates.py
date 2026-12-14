@@ -95,7 +95,7 @@ check(brand['rates']['100|ww|arch']['n'] >= 3 and brand['rates']['100|ww|arch'][
 
 install = json.load(open('data/install.json'))
 std = next(t for t in install['types'] if t['id'] == 'standard')
-check(std['price'] == 360, 'standard labor should stay $360 and out of the material rate')
+check(std['price'] == 385, 'standard labor should stay $385 and out of the material rate')
 check(rates.get('laborIncluded') is False, 'laborIncluded should stay false')
 settings = json.load(open('data/settings.default.json'))
 check(settings.get('rateSet') == 'p75', 'default rate set is P75')
@@ -169,11 +169,11 @@ check('C650' not in public_text(glass) and 'C700' not in public_text(glass), 'do
 
 gallery = json.load(open('assets/gallery/gallery.json'))
 gs = gallery['slides']
-check(len(gs) == 56, 'gallery should have 56 photos')
-check(all(s.get('source') == 'nick' for s in gs[:25]), 'first 25 slides are Nick photos')
-check(all(s.get('group') == 'before-after' for s in gs[25:31]), 'before and after photos follow Nick')
-check(all(s.get('group') == 'noble-projects' for s in gs[31:]), 'website photos follow as Noble projects')
-check([g['label'] for g in gallery['groups']] == ['Milgard V300', 'Milgard V400 Tuscany', 'Andersen 100', 'Andersen 100 Retrofit', 'Multi Slides', 'Before & After', 'Noble projects'], 'filter labels')
+check(len(gs) == 67, 'gallery should have 67 photos')
+check(all(s.get('source') == 'nick' for s in gs[:36]), 'first 36 slides are Nick photos')
+check(all(s.get('group') == 'before-after' for s in gs[36:42]), 'before and after photos follow Nick')
+check(all(s.get('group') == 'noble-projects' for s in gs[42:]), 'website photos follow as Noble projects')
+check([g['label'] for g in gallery['groups']] == ['Milgard V250', 'Milgard V300', 'Milgard V400 Tuscany', 'Andersen 100', 'Andersen 100 Retrofit', 'Andersen A250', 'IWC Ambassador', 'Multi Slides', 'Before & After', 'Noble projects'], 'filter labels')
 check(all(os.path.isfile('assets/gallery/' + s['src']) for s in gs), 'a gallery file is missing')
 check(sum(1 for s in gs if s.get('lowRes')) == 16, '760px site photos should be flagged lowRes')
 check(not any(s.get('placeholder') for s in gs), 'placeholders should be gone')

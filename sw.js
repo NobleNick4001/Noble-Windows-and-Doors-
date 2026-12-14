@@ -8,7 +8,7 @@ const PRECACHE = ['./', 'index.html', 'manifest.webmanifest', 'css/styles.css', 
   'assets/doors/solid-1-panel-shaker.jpg', 'assets/doors/solid-2-panel-shaker.jpg', 'assets/doors/solid-3-panel-equal-shaker.jpg', 'assets/doors/solid-3-panel-craftsman.jpg', 'assets/doors/solid-5-panel-shaker.jpg', 'assets/doors/hollow-1-panel-shaker.jpg', 'assets/doors/hollow-2-panel-shaker.jpg', 'assets/doors/hollow-3-panel-equal-shaker.jpg', 'assets/doors/hollow-3-panel-craftsman.jpg',
   'assets/noble-logo-trim.png', 'assets/noble-logo.jpg', 'assets/icon-192.png', 'assets/icon-512.png',
   'assets/obscure/cascade.png', 'assets/obscure/fern.png', 'assets/obscure/obscure.png', 'assets/obscure/reed.png', 'assets/obscure/satin-etch.png'];
-// Gallery JPEGs are not precached (48 photos). The fetch handler below stores each one on first view.
+// Gallery JPEGs are not precached (67 photos). The fetch handler below stores each one on first view.
 // Brochure PDFs are not precached, including the large Therma-Tru catalogs.
 // The first open stores that one file for offline. A file that is never opened is not cached.
 // PDF.js is precached so the in-app viewer can draw a saved brochure with no network.
