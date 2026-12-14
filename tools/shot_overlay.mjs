@@ -15,9 +15,9 @@ const page = await browser.newPage();
 page.setDefaultTimeout(60000);
 const errors = [];
 page.on('pageerror', (err) => errors.push(String(err)));
-page.on('console', (msg) => { if (msg.type() === 'error') errors.push(msg.text()); });
+page.on('console', (msg) => { if (msg.type() === 'error' && !/favicon|Failed to load resource/.test(msg.text())) errors.push(msg.text()); });
 page.on('requestfailed', (req) => errors.push('failed ' + req.url()));
-page.on('response', (res) => { if (res.status() >= 400) errors.push(res.status() + ' ' + res.url()); });
+page.on('response', (res) => { if (res.status() >= 400 && !res.url().endsWith('favicon.ico')) errors.push(res.status() + ' ' + res.url()); });
 
 async function shot(sel, file, pad = 8) {
   const el = await page.$(sel);
@@ -27,16 +27,15 @@ async function shot(sel, file, pad = 8) {
 }
 
 await page.setViewport({ width: 1280, height: 900, deviceScaleFactor: 1 });
-await page.goto('http://127.0.0.1:8765/tools/overlay-preview.html', { waitUntil: 'networkidle0' });
-await page.waitForFunction(() => window.__overlayReady === true);
-await page.waitForSelector('#hero-v300-white canvas, #hero-v300-white');
-await shot('#hero-v300-white', 'overlay-v300-xo-white.png');
+await page.goto('http://127.0.0.1:8765/tools/overlay-real.html', { waitUntil: 'networkidle0' });
+await page.waitForFunction(() => window.__overlayReady === true, { timeout: 120000 });
+await shot('#hero-v300-zbar', 'overlay-v300-xo-white-zbar.png');
 await shot('#hero-v400-black', 'overlay-v400-sh-black.png');
 await shot('#hero-a100-sand', 'overlay-a100-pw-sandtone.png');
 await shot('#hero-v300-adobe', 'overlay-v300-xo-adobe.png');
-await shot('#compare-block', 'overlay-before-after.png');
-await shot('#frames-block', 'overlay-block-zbar-stucco.png');
-await shot('#sheet-block', 'overlay-contact-sheet.png');
+await shot('#compare', 'overlay-vs-product.png');
+await shot('#frames', 'overlay-block-zbar-stucco.png');
+await shot('#corner-crop', 'overlay-corner.png');
 await shot('#print-sheet', 'overlay-print.png');
 
 await page.click('#ov-sample');

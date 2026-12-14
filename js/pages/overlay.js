@@ -1,6 +1,6 @@
 import { h, toast, estimates, uid, typeName, grilleKind } from '../core.js';
 import {
-  renderWindowSVG, warp, outerQuad, usesDrawing, paintSampleHouse, sampleOpening,
+  renderWindowRaster, productFile, warp, outerQuad, usesDrawing, paintSampleHouse, sampleOpening,
   specSeriesId, frameOffered, layoutWindow,
 } from '../overlay-render.js';
 
@@ -135,7 +135,60 @@ function asCanvas(im) {
   return c;
 }
 function drawKey() {
-  return [S.series, S.type, S.color, S.frame, S.w, S.h, S.grids, drawingOn() ? 'd' : 'p'].join('|');
+  return [S.series, S.type, S.color, S.frame, S.w, S.h, S.grids, S.name, drawingOn() ? 'd' : 'p'].join('|');
+}
+function blurDown(imageData, sw, sh, dw, dh) {
+  const src = imageData.data;
+  const data = new Uint8ClampedArray(dw * dh * 4);
+  for (let y = 0; y < dh; y++) {
+    for (let x = 0; x < dw; x++) {
+      let r = 0, g = 0, b = 0, n = 0;
+      const x0 = Math.floor(x * sw / dw);
+      const y0 = Math.floor(y * sh / dh);
+      const x1 = Math.min(sw, x0 + Math.ceil(sw / dw) + 2);
+      const y1 = Math.min(sh, y0 + Math.ceil(sh / dh) + 2);
+      for (let yy = y0; yy < y1; yy += 2) {
+        for (let xx = x0; xx < x1; xx += 2) {
+          const i = (yy * sw + xx) * 4;
+          r += src[i]; g += src[i + 1]; b += src[i + 2]; n++;
+        }
+      }
+      const o = (y * dw + x) * 4;
+      data[o] = r / (n || 1);
+      data[o + 1] = g / (n || 1);
+      data[o + 2] = b / (n || 1);
+      data[o + 3] = 255;
+    }
+  }
+  return { width: dw, height: dh, data };
+}
+function envFromPhoto() {
+  if (!S.photo || !S.corners) return {};
+  const photo = S.photo;
+  const g = photo.getContext('2d');
+  const top = Math.min(...S.corners.map((p) => p.y));
+  const left = Math.min(...S.corners.map((p) => p.x));
+  const right = Math.max(...S.corners.map((p) => p.x));
+  const bot = Math.max(...S.corners.map((p) => p.y));
+  const y0 = Math.max(0, Math.floor(top + (bot - top) * 0.08));
+  const y1 = Math.max(y0 + 4, Math.floor(top + (bot - top) * 0.5));
+  const x0 = Math.max(0, Math.floor(left + (right - left) * 0.08));
+  const x1 = Math.min(photo.width, Math.ceil(right - (right - left) * 0.08));
+  let reflect = null;
+  if (y1 > y0 + 2 && x1 > x0 + 2) {
+    reflect = blurDown(g.getImageData(x0, y0, x1 - x0, y1 - y0), x1 - x0, y1 - y0, 72, 40);
+  }
+  const wx = Math.max(0, Math.floor(left) - 28);
+  const wy = Math.min(photo.height - 12, Math.max(0, Math.floor(top) + 12));
+  const wall = g.getImageData(wx, wy, Math.min(18, photo.width - wx), 12);
+  let r = 0, gg = 0, b = 0, n = 0;
+  for (let i = 0; i < wall.data.length; i += 4) {
+    r += wall.data[i]; gg += wall.data[i + 1]; b += wall.data[i + 2]; n++;
+  }
+  n = n || 1;
+  const avg = (r + gg + b) / (3 * n) || 1;
+  const balance = [r / n / avg, gg / n / avg, b / n / avg].map((v) => 1 + (v - 1) * 0.4);
+  return { reflect, balance };
 }
 function ensureDrawn() {
   if (!drawingOn()) return null;
@@ -143,23 +196,33 @@ function ensureDrawn() {
   const hit = drawn.get(key);
   if (hit) return hit;
   if (drawn.get('pend:' + key)) return null;
-  const made = renderWindowSVG(S.specs, {
-    series: S.series, type: S.type, color: S.color, frame: S.frame,
-    widthIn: S.w, heightIn: S.h, grids: S.grids, ppi: 34,
-  });
   drawn.set('pend:' + key, 1);
-  const im = new Image();
-  im.onload = () => {
+  const finish = (source) => {
+    const made = renderWindowRaster(S.specs, {
+      series: S.series, type: S.type, color: S.color, frame: S.frame,
+      widthIn: S.w, heightIn: S.h, grids: S.grids,
+    }, source, envFromPhoto());
     const c = document.createElement('canvas');
     c.width = made.pxW;
     c.height = made.pxH;
-    c.getContext('2d').drawImage(im, 0, 0);
+    c.getContext('2d').putImageData(new ImageData(made.data, made.pxW, made.pxH), 0, 0);
     drawn.set(key, { canvas: c, drawn: made });
     drawn.delete('pend:' + key);
     redraw();
   };
-  im.onerror = () => drawn.delete('pend:' + key);
-  im.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(made.svg);
+  const file = productFile(S.series, S.type, S.color);
+  if (!file) { finish(null); return null; }
+  const im = new Image();
+  im.onload = () => {
+    const c = document.createElement('canvas');
+    c.width = im.naturalWidth;
+    c.height = im.naturalHeight;
+    const g = c.getContext('2d');
+    g.drawImage(im, 0, 0);
+    finish({ width: c.width, height: c.height, data: g.getImageData(0, 0, c.width, c.height).data });
+  };
+  im.onerror = () => finish(null);
+  im.src = file;
   return null;
 }
 
@@ -293,6 +356,7 @@ export function render(root) {
     c.height = Math.max(1, Math.round(sh * sc));
     c.getContext('2d').drawImage(im, 0, 0, c.width, c.height);
     S.photo = c;
+    drawn.clear();
     S.original = false;
     S.compare = 1;
     S.corners = defaultCorners(c.width, c.height);

@@ -1,0 +1,187 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <base href="/">
+  <title>Real photo overlays</title>
+  <link rel="stylesheet" href="/css/styles.css">
+  <style>
+    body { margin: 0; background: #e8e2d6; }
+    figure { margin: 0; }
+    .row { display: flex; flex-wrap: wrap; gap: 12px; padding: 12px; background: #fff; }
+    .row img, .row canvas { max-width: 520px; height: auto; }
+    figcaption { font: 700 15px sans-serif; color: #0b1f3a; padding: 6px 0 12px; }
+    #phone-frame { width: 390px; border: 8px solid #0b1f3a; border-radius: 24px; overflow: hidden; background: #eef1f4; }
+    #print-sheet { background: #fff; padding: 16px; max-width: 760px; }
+  </style>
+</head>
+<body>
+  <div class="row" id="heroes"></div>
+  <div class="row" id="compare"></div>
+  <div class="row" id="frames"></div>
+  <div class="row" id="corner"></div>
+  <div id="print-sheet"><div id="sh-overlays"><h3>Window overlay</h3><figure class="sh-overlay"><img id="print-img" alt=""><figcaption id="print-cap"></figcaption></figure></div></div>
+  <div id="phone-frame"><div id="live"></div></div>
+  <script type="module">
+    import { data, estimates } from '/js/core.js';
+    import * as overlay from '/js/pages/overlay.js';
+    import { renderWindowRaster, productFile, warp, outerQuad, customerCaption } from '/js/overlay-render.js';
+
+    const specs = await fetch('/data/overlay-specs.json').then((r) => r.json());
+    data.rates = await fetch('/data/rates.json').then((r) => r.json());
+    const e = estimates.startNew();
+    e.customer = { name: 'Sample Home', first: 'Sample', last: 'Home', address: '12 Stucco Lane', phone: '', email: '' };
+    e.lines = [
+      { id: 'l1', brand: 'milgard', series: 'V300', type: 'hslider', color: 'ww', w: 48, h: 36, install: { frameType: 'zbar' }, options: ['grids'], addons: [] },
+      { id: 'l2', brand: 'milgard', series: 'V400', type: 'vslider', color: 'bb', w: 36, h: 60, install: { frameType: 'block' }, options: [], addons: [] },
+      { id: 'l3', brand: 'andersen', series: '100', type: 'picture', color: 'sandtone', w: 60, h: 36, install: { frameType: 'zbar' }, options: [], addons: [] },
+    ];
+    estimates.save(e);
+
+    function loadImage(url) {
+      return new Promise((resolve, reject) => {
+        const im = new Image();
+        im.onload = () => resolve(im);
+        im.onerror = reject;
+        im.src = url;
+      });
+    }
+    function pixels(im) {
+      const c = document.createElement('canvas');
+      c.width = im.naturalWidth; c.height = im.naturalHeight;
+      const g = c.getContext('2d');
+      g.drawImage(im, 0, 0);
+      return { canvas: c, width: c.width, height: c.height, data: g.getImageData(0, 0, c.width, c.height).data, ctx: g };
+    }
+    function sky(photo, opening) {
+      const top = Math.min(...opening.map((p) => p.y));
+      const bot = Math.max(...opening.map((p) => p.y));
+      const left = Math.min(...opening.map((p) => p.x));
+      const right = Math.max(...opening.map((p) => p.x));
+      const y0 = top + (bot - top) * 0.12;
+      const y1 = top + (bot - top) * 0.55;
+      const x0 = left + (right - left) * 0.08;
+      const x1 = right - (right - left) * 0.08;
+      const w = Math.max(2, Math.floor(x1 - x0));
+      const h = Math.max(2, Math.floor(y1 - y0));
+      const raw = photo.ctx.getImageData(Math.floor(x0), Math.floor(y0), w, h);
+      const dw = 80, dh = 46;
+      const data = new Uint8ClampedArray(dw * dh * 4);
+      for (let y = 0; y < dh; y++) for (let x = 0; x < dw; x++) {
+        const sx = Math.min(w - 1, Math.floor(x * w / dw));
+        const sy = Math.min(h - 1, Math.floor(y * h / dh));
+        const i = (sy * w + sx) * 4, o = (y * dw + x) * 4;
+        data[o] = raw.data[i]; data[o + 1] = raw.data[i + 1]; data[o + 2] = raw.data[i + 2]; data[o + 3] = 255;
+      }
+      return { width: dw, height: dh, data };
+    }
+    const quad = (w, h, box) => ([
+      { x: w * box[0], y: h * box[1] },
+      { x: w * box[2], y: h * box[3] },
+      { x: w * box[4], y: h * box[5] },
+      { x: w * box[6], y: h * box[7] },
+    ]);
+    const jobs = [
+      ['hero-v300-zbar', '/assets/gallery/milgard-v300-01.jpg', { series: 'V300', type: 'hslider', color: 'white', frame: 'zbar', widthIn: 60, heightIn: 54 }, [0.09, 0.18, 0.78, 0.17, 0.80, 0.74, 0.08, 0.76], 'V300 XO white, Z-bar'],
+      ['hero-v400-black', '/assets/gallery/milgard-v400-tuscany-02.jpg', { series: 'V400', type: 'vslider', color: 'black', frame: 'block', widthIn: 36, heightIn: 48 }, [0.075, 0.355, 0.46, 0.35, 0.47, 0.60, 0.07, 0.605], 'V400 single hung, black'],
+      ['hero-a100-sand', '/assets/gallery/andersen-100-01.jpg', { series: 'A100', type: 'picture', color: 'sandtone', frame: 'stucco', widthIn: 48, heightIn: 36 }, [0.62, 0.22, 0.90, 0.21, 0.91, 0.74, 0.61, 0.75], 'Andersen 100 picture, Sandtone, flush fin'],
+      ['hero-v300-adobe', '/assets/gallery/milgard-v300-03.jpg', { series: 'V300', type: 'hslider', color: 'adobe', frame: 'block', widthIn: 48, heightIn: 48, grids: 'colonial' }, [0.38, 0.22, 0.92, 0.20, 0.96, 0.72, 0.36, 0.74], 'V300 XO Adobe, block, grids'],
+    ];
+    const heroHost = document.getElementById('heroes');
+    const sources = new Map();
+    async function sourceFor(opts) {
+      const file = productFile(opts.series, opts.type, opts.color);
+      if (!sources.has(file)) {
+        const im = await loadImage('/' + file);
+        sources.set(file, pixels(im));
+      }
+      return sources.get(file);
+    }
+    async function place(photoUrl, opts, box) {
+      const photoIm = await loadImage(photoUrl);
+      const photo = pixels(photoIm);
+      const opening = quad(photo.width, photo.height, box);
+      const src = await sourceFor(opts);
+      const made = renderWindowRaster(specs, opts, src, { reflect: sky(photo, opening) });
+      const c = document.createElement('canvas');
+      c.width = made.pxW; c.height = made.pxH;
+      c.getContext('2d').putImageData(new ImageData(made.data, made.pxW, made.pxH), 0, 0);
+      const g = photo.ctx;
+      warp(g, c, outerQuad(opening, made), 1, 1);
+      return { photo: photo.canvas, made, flat: c };
+    }
+    for (const [id, url, opts, box, cap] of jobs) {
+      const { photo } = await place(url, opts, box);
+      const fig = document.createElement('figure');
+      fig.id = id;
+      photo.style.maxWidth = '520px';
+      const fc = document.createElement('figcaption');
+      fc.textContent = cap;
+      fig.append(photo, fc);
+      heroHost.append(fig);
+    }
+    const cmp = document.getElementById('compare');
+    const pairs = [
+      ['/data/overlay/V300_hslider_white.webp', { series: 'V300', type: 'hslider', color: 'white', frame: 'block', widthIn: 48, heightIn: 36 }, 'V300 white, product photo and render'],
+      ['/data/overlay/V400_hslider_black.webp', { series: 'V400', type: 'hslider', color: 'black', frame: 'block', widthIn: 48, heightIn: 36 }, 'V400 black, product photo and render'],
+      ['/data/overlay/andersen100_picture_black.webp', { series: 'A100', type: 'picture', color: 'black', frame: 'block', widthIn: 36, heightIn: 54 }, 'Andersen 100 black, product photo and render'],
+    ];
+    for (const [file, opts, cap] of pairs) {
+      const real = await loadImage(file);
+      const src = pixels(real);
+      const made = renderWindowRaster(specs, opts, src, {});
+      const flat = document.createElement('canvas');
+      flat.width = made.pxW; flat.height = made.pxH;
+      flat.getContext('2d').putImageData(new ImageData(made.data, made.pxW, made.pxH), 0, 0);
+      const board = document.createElement('canvas');
+      const rh = 420;
+      const rw = Math.round(real.naturalWidth * rh / real.naturalHeight);
+      const fw = Math.round(flat.width * rh / flat.height);
+      board.width = rw + fw + 24;
+      board.height = rh + 8;
+      const g = board.getContext('2d');
+      g.fillStyle = '#d7d1c6';
+      g.fillRect(0, 0, board.width, board.height);
+      g.drawImage(real, 0, 0, rw, rh);
+      g.drawImage(flat, rw + 16, 0, fw, rh);
+      const fig = document.createElement('figure');
+      const fc = document.createElement('figcaption');
+      fc.textContent = cap;
+      fig.append(board, fc);
+      cmp.append(fig);
+    }
+    const frameHost = document.getElementById('frames');
+    for (const frame of ['block', 'zbar', 'stucco']) {
+      const { photo } = await place('/assets/gallery/milgard-v300-01.jpg', { series: 'V300', type: 'hslider', color: 'white', frame, widthIn: 60, heightIn: 54 }, [0.09, 0.18, 0.78, 0.17, 0.80, 0.74, 0.08, 0.76]);
+      const fig = document.createElement('figure');
+      fig.id = 'frame-' + frame;
+      const fc = document.createElement('figcaption');
+      fc.textContent = frame === 'zbar' ? 'Z-bar' : frame === 'stucco' ? 'Stucco fin' : 'Block';
+      fig.append(photo, fc);
+      frameHost.append(fig);
+    }
+    const cornerSrc = await sourceFor({ series: 'V300', type: 'hslider', color: 'white' });
+    const cornerMade = renderWindowRaster(specs, { series: 'V300', type: 'hslider', color: 'white', frame: 'zbar', widthIn: 48, heightIn: 36 }, cornerSrc, {});
+    const corner = document.createElement('canvas');
+    corner.width = 420; corner.height = 420;
+    const cg = corner.getContext('2d');
+    const full = document.createElement('canvas');
+    full.width = cornerMade.pxW; full.height = cornerMade.pxH;
+    full.getContext('2d').putImageData(new ImageData(cornerMade.data, cornerMade.pxW, cornerMade.pxH), 0, 0);
+    cg.drawImage(full, 0, 0, 520, 520, 0, 0, 420, 420);
+    const cfig = document.createElement('figure');
+    cfig.id = 'corner-crop';
+    const cc = document.createElement('figcaption');
+    cc.textContent = 'Corner detail, V300 Z-bar';
+    cfig.append(corner, cc);
+    document.getElementById('corner').append(cfig);
+
+    const printed = await place('/assets/gallery/milgard-v300-01.jpg', jobs[0][2], jobs[0][3]);
+    document.getElementById('print-img').src = printed.photo.toDataURL('image/jpeg', 0.85);
+    document.getElementById('print-cap').textContent = customerCaption(specs, jobs[0][2]);
+
+    overlay.render(document.getElementById('live'));
+    window.__overlayReady = true;
+  </script>
+</body>
+</html>

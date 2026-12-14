@@ -1,7 +1,7 @@
 import { readFileSync, statSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { renderWindowSVG, layoutWindow, homography, mapPoint, usesDrawing } from '../js/overlay-render.js';
+import { renderWindowRaster, analyzeProduct, visibleFace, layoutWindow, homography, mapPoint, usesDrawing } from '../js/overlay-render.js';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const read = (path) => readFileSync(join(root, path), 'utf8');
@@ -124,14 +124,14 @@ for (const [series, colors] of drawSeries) {
       if (!usesDrawing(specs, series === 'A100' ? 'andersen100' : series, type, color)) fail('drawing should cover ' + series + ' ' + type + ' ' + color);
       for (const frame of drawFrames) {
         if (series === 'A100' && frame === 'zbar') continue;
-        let svg;
+        let raster;
         try {
-          svg = renderWindowSVG(specs, { series, type, color, frame, widthIn: 36, heightIn: 60, grids: 'colonial' });
+          raster = renderWindowRaster(specs, { series, type, color, frame, widthIn: 36, heightIn: 60, grids: 'colonial', ppi: 8 }, null, {});
         } catch (err) {
           fail('render threw ' + series + ' ' + type + ' ' + color + ' ' + frame + ' ' + err.message);
           continue;
         }
-        if (!svg.svg.includes('<svg') || svg.svg.includes('NaN') || svg.svg.includes('undefined')) fail('bad svg ' + series + ' ' + type + ' ' + color + ' ' + frame);
+        if (!raster.data || raster.data.length !== raster.pxW * raster.pxH * 4) fail('bad raster ' + series + ' ' + type + ' ' + color + ' ' + frame);
         drawn++;
       }
     }
@@ -164,8 +164,16 @@ else ok('4-corner homography');
 for (const needle of ['data/overlay-specs.json', 'js/overlay-render.js']) {
   if (!sw.includes(needle)) fail('service worker should precache ' + needle);
 }
-if (!sw.includes('nwd-sales-v85-window-overlay')) fail('cache should be v85');
-else ok('cache nwd-sales-v85-window-overlay');
+if (!sw.includes('nwd-sales-v86-window-photo')) fail('cache should be v86');
+else ok('cache nwd-sales-v86-window-photo');
+const face = visibleFace(specs, 'V300');
+const face4 = visibleFace(specs, 'V400');
+if (Math.abs(face.block - 2.5625) > 0.001) fail('V300 block face should be 2-9/16, got ' + face.block);
+else ok('V300 block visible face ' + face.block + ' in (depth ' + face.depth + ' in)');
+if (Math.abs(face.zbarTotal - 4.0625) > 0.001) fail('V300 Z-bar total visible should be 4-1/16, got ' + face.zbarTotal);
+else ok('V300 Z-bar visible ' + face.zbarLip + ' lip + ' + face.block + ' face = ' + face.zbarTotal);
+if (Math.abs(face4.block - 2.875) > 0.001 || Math.abs(face4.zbarTotal - 5) > 0.001) fail('V400 faces ' + face4.block + ' / ' + face4.zbarTotal);
+else ok('V400 block face ' + face4.block + ' in, Z-bar total ' + face4.zbarTotal + ' in');
 
 if (failed) {
   console.error(failed + ' failed');
