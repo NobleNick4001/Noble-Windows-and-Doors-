@@ -27,7 +27,7 @@ const S = {
   compare: 1,
   lock: false,
   grids: '',
-  hideOld: true,
+  hideOld: false,
   masters: null,
   w: 36,
   h: 48,
@@ -217,7 +217,7 @@ function ensureDrawn() {
   const finish = (source) => {
     const made = renderWindowRaster(S.specs, {
       series: S.series, type: S.type, color: S.color, frame: S.frame,
-      widthIn: S.w, heightIn: S.h, grids: S.grids, hideOld: S.hideOld !== false,
+      widthIn: S.w, heightIn: S.h, grids: S.grids, hideOld: S.hideOld === true,
     }, source, envFromPhoto());
     const c = document.createElement('canvas');
     c.width = made.pxW;
@@ -686,7 +686,7 @@ export function render(root) {
     if (!m && !S.specs) return [h('p', { class: 'muted' }, 'Loading window drawings…')];
     snap();
     const series = S.specs
-      ? [{ id: 'V250', name: 'V250' }, { id: 'V300', name: 'V300' }, { id: 'V400', name: 'V400' }, { id: 'A250', name: 'A250' }, { id: 'andersen100', name: 'Andersen 100' }]
+      ? [{ id: 'V250', name: 'V250' }, { id: 'V300', name: 'V300' }, { id: 'V400', name: 'V400' }, { id: 'A250', name: 'A250' }, { id: '8200', name: 'IWC 8200' }, { id: 'andersen100', name: 'Andersen 100' }]
       : (m?.series || [{ id: 'V300', name: 'V300' }, { id: 'V400', name: 'V400' }, { id: 'andersen100', name: 'Andersen 100' }]);
     const chip = (id, on, label, fn, tip) => h('button', {
       type: 'button', class: 'ov-box' + (on ? ' on' : ''), id, title: tip || '',
@@ -737,9 +737,9 @@ export function render(root) {
         chip('ov-grid-prairie', S.grids === 'prairie', 'Prairie', () => go(() => { S.grids = 'prairie'; })),
       ]),
       h('label', { class: 'check' }, h('input', {
-        type: 'checkbox', id: 'ov-hide-old', checked: S.hideOld !== false ? true : undefined,
+        type: 'checkbox', id: 'ov-hide-old', checked: S.hideOld ? true : undefined,
         onchange: (e) => { S.hideOld = e.target.checked; draw(); },
-      }), h('span', {}, 'Hide the old window')),
+      }), h('span', {}, 'Darken the glass')),
       h('label', { class: 'field' }, h('span', { class: 'lbl' }, 'Opacity'), h('input', {
         type: 'range', id: 'ov-op', min: '0.15', max: '1', step: '0.01', value: String(S.opacity),
         oninput: (e) => { S.opacity = parseFloat(e.target.value); draw(); },

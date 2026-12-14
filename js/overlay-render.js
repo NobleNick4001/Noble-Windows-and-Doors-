@@ -6,6 +6,7 @@ const STYLE_CUSTOMER = {
   vslider: 'Vertical Slider (Single Hung)',
   picture: 'Picture',
   casement: 'Casement',
+  xox: '3-lite slider',
 };
 
 export function specSeriesId(series) {
@@ -148,14 +149,25 @@ export function mapPoint(H, x, y) {
   return { x: (H[0] * x + H[1] * y + H[2]) / w, y: (H[3] * x + H[4] * y + H[5]) / w };
 }
 
-export function outerQuad(opening, drawn) {
+function frameSrc(drawn) {
   const fr = drawn.frameRect;
-  const srcFrame = [
+  return [
     { x: fr.x * drawn.ppi, y: fr.y * drawn.ppi },
     { x: (fr.x + fr.w) * drawn.ppi, y: fr.y * drawn.ppi },
     { x: (fr.x + fr.w) * drawn.ppi, y: (fr.y + fr.h) * drawn.ppi },
     { x: fr.x * drawn.ppi, y: (fr.y + fr.h) * drawn.ppi },
   ];
+}
+
+export function frameQuad(opening, drawn) {
+  const srcFrame = frameSrc(drawn);
+  const H = homography(srcFrame, opening);
+  if (!H) return null;
+  return srcFrame.map((p) => mapPoint(H, p.x, p.y));
+}
+
+export function outerQuad(opening, drawn) {
+  const srcFrame = frameSrc(drawn);
   const H = homography(srcFrame, opening);
   if (!H) return opening.map((p) => ({ ...p }));
   return [0, 1, 2, 3].map((i) => {

@@ -1,0 +1,33 @@
+{
+  "note": "Hand-measured outer corners of the existing window frame, in photo pixels. TL, TR, BR, BL. The new frame lands on these corners.",
+  "photos": {
+    "v300-01": {
+      "file": "assets/gallery/milgard-v300-01.jpg",
+      "corners": [[85, 163], [1142, 330], [1100, 1097], [195, 1381]]
+    },
+    "v400-left": {
+      "file": "assets/gallery/milgard-v400-tuscany-02.jpg",
+      "corners": [[88, 536], [568, 532], [572, 958], [92, 962]]
+    },
+    "v303-lower": {
+      "file": "assets/gallery/milgard-v300-03.jpg",
+      "corners": [[386, 486], [952, 496], [940, 1290], [368, 1264]]
+    },
+    "a100-right": {
+      "file": "assets/gallery/andersen-100-01.jpg",
+      "corners": [[1184, 246], [1455, 275], [1433, 792], [1177, 841]]
+    },
+    "v300-sh-zbar": {
+      "file": "assets/gallery/installed/v300-sh-white-zbar.jpg",
+      "corners": [[305, 800], [855, 860], [813, 1852], [360, 1710]]
+    },
+    "v300-xo-zbar": {
+      "file": "assets/gallery/installed/v300-xo-white-zbar.jpg",
+      "corners": [[175, 755], [975, 672], [930, 1595], [200, 1490]]
+    },
+    "iwc-pw": {
+      "file": "assets/gallery/installed/iwc-8200-pw-bronze.jpg",
+      "corners": [[605, 643], [1566, 727], [1535, 1756], [605, 1785]]
+    }
+  }
+}

@@ -1,7 +1,7 @@
 import { readFileSync, statSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { renderWindowRaster, analyzeProduct, visibleFace, layoutWindow, homography, mapPoint, usesDrawing } from '../js/overlay-render.js';
+import { renderWindowRaster, analyzeProduct, visibleFace, layoutWindow, homography, mapPoint, usesDrawing, frameQuad } from '../js/overlay-render.js';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const read = (path) => readFileSync(join(root, path), 'utf8');
@@ -164,8 +164,8 @@ else ok('4-corner homography');
 for (const needle of ['data/overlay-specs.json', 'js/overlay-render.js']) {
   if (!sw.includes(needle)) fail('service worker should precache ' + needle);
 }
-if (!sw.includes('nwd-sales-v87-real-masters')) fail('cache should be v87');
-else ok('cache nwd-sales-v87-real-masters');
+if (!sw.includes('nwd-sales-v88-placed-frames')) fail('cache should be v88');
+else ok('cache nwd-sales-v88-placed-frames');
 const face = visibleFace(specs, 'V300');
 const face4 = visibleFace(specs, 'V400');
 if (Math.abs(face.block - 2.5625) > 0.001) fail('V300 block face should be 2-9/16, got ' + face.block);
@@ -212,8 +212,9 @@ for (let y = 0; y < h; y++) {
     data[i + 3] = frame ? 255 : 0;
   }
 }
+const guide = { framePx: { left: 8, right: 8, top: 8, bottom: 8 }, meetingStileXPx: [], meetingRailYPx: [], bandIn: 2.5625, includesFin: false, frameMedian: [20, 20, 20] };
 const sliced = renderWindowRaster(specs, { series: 'V300', type: 'picture', color: 'black', frame: 'block', widthIn: 36, heightIn: 48, ppi: 6 }, {
-  width: w, height: h, data, guide: { framePx: { left: 8, right: 8, top: 8, bottom: 8 }, meetingStileXPx: [], meetingRailYPx: [], bandIn: 2.5625, includesFin: false },
+  width: w, height: h, data, guide,
 }, {});
 const fx = Math.round((sliced.pad + 0.2) * sliced.ppi);
 const fy = Math.round((sliced.pad + 0.2) * sliced.ppi);
@@ -223,8 +224,60 @@ else ok('9-slice keeps the master frame');
 const gx = Math.round((sliced.pad + 18) * sliced.ppi);
 const gy = Math.round((sliced.pad + 24) * sliced.ppi);
 const gi = (gy * sliced.pxW + gx) * 4;
-if (sliced.data[gi + 3] < 200) fail('glass should hide the old window by default');
-else ok('glass is opaque when the old window is hidden');
+if (sliced.data[gi + 3] > 8) fail('glass should stay transparent by default, alpha ' + sliced.data[gi + 3]);
+else ok('glass is transparent by default');
+const hidden = renderWindowRaster(specs, { series: 'V300', type: 'picture', color: 'black', frame: 'block', widthIn: 36, heightIn: 48, ppi: 6, hideOld: true }, {
+  width: w, height: h, data, guide,
+}, {});
+const hi = (gy * hidden.pxW + gx) * 4;
+const dark = hidden.data[hi + 3];
+if (dark < 25 || dark > 45) fail('glass darken should be about 13%, alpha ' + dark);
+else if (hidden.data[hi] > 2 || hidden.data[hi + 1] > 2 || hidden.data[hi + 2] > 2) fail('glass darken should be a flat black, not a tint');
+else ok('optional glass darken is a flat 13%');
+const gridded = renderWindowRaster(specs, { series: 'V400', type: 'hslider', color: 'adobe', frame: 'block', widthIn: 60, heightIn: 36, ppi: 8, grids: 'colonial' }, {
+  width: w, height: h, data, guide: { ...guide, frameMedian: [189, 172, 154], meetingStileXPx: [[20, 28]] },
+}, {});
+const midY = Math.round((gridded.pad + 10) * gridded.ppi);
+const leftX = Math.round((gridded.pad + 8) * gridded.ppi);
+const centerX = Math.round((gridded.pad + 13) * gridded.ppi);
+const giBar = (midY * gridded.pxW + centerX) * 4;
+const giOpen = (midY * gridded.pxW + leftX) * 4;
+if (gridded.data[giBar + 3] < 200) fail('colonial bar should cross the middle of each sash');
+else if (gridded.data[giOpen + 3] > 8) fail('colonial should be one cross, not a mesh');
+else ok('colonial grid is one cross per sash');
+const zDrawn = renderWindowRaster(specs, { series: 'V250', type: 'hslider', color: 'black', frame: 'zbar', widthIn: 48, heightIn: 36, ppi: 8 }, {
+  width: w, height: h, data, guide: { ...guide, frameMedian: [20, 20, 20] },
+}, {});
+const sDrawn = renderWindowRaster(specs, { series: 'V250', type: 'hslider', color: 'black', frame: 'stucco', widthIn: 48, heightIn: 36, ppi: 8 }, {
+  width: w, height: h, data, guide: { ...guide, frameMedian: [20, 20, 20] },
+}, {});
+function lipPixel(drawn, lipIn) {
+  const ox = Math.round((drawn.pad + lipIn) * drawn.ppi);
+  const oy = Math.round((drawn.pad + drawn.layout.heightIn / 2) * drawn.ppi);
+  const x = ox - 3;
+  const i = (oy * drawn.pxW + x) * 4;
+  return [drawn.data[i], drawn.data[i + 1], drawn.data[i + 2], drawn.data[i + 3]];
+}
+const zLip = lipPixel(zDrawn, zDrawn.layout.lip);
+const sLip = lipPixel(sDrawn, sDrawn.layout.lip);
+if (zDrawn.layout.lip - sDrawn.layout.lip < 0.4) fail('stucco fin should be narrower than the Z-bar');
+else if (zLip[3] < 200 || sLip[3] < 200) fail('lip should be an opaque band');
+else if (Math.max(zLip[0], zLip[1], zLip[2]) > 40 || Math.abs(zLip[0] - zLip[1]) > 8) fail('Z-bar lip should match the frame, got ' + zLip.join(','));
+else ok('Z-bar lip is flat frame color and wider than stucco');
+const demo = JSON.parse(read('data/overlay/demo-corners.json'));
+const demoPage = read('tools/overlay-real.html');
+if (!demoPage.includes('demo-corners.json')) fail('demo should place from the measured corners');
+else ok('demo reads the measured corners');
+for (const [name, photo] of Object.entries(demo.photos)) {
+  const opening = photo.corners.map(([x, y]) => ({ x, y }));
+  const drawn = renderWindowRaster(specs, { series: 'V250', type: 'hslider', color: 'black', frame: 'block', widthIn: 60, heightIn: 36, ppi: 4 }, {
+    width: w, height: h, data, guide,
+  }, {});
+  const quad = frameQuad(opening, drawn);
+  const worst = Math.max(...quad.map((p, i) => Math.hypot(p.x - opening[i].x, p.y - opening[i].y)));
+  if (worst > 2) fail(name + ' projected quad is ' + worst.toFixed(2) + 'px off');
+  else ok(name + ' quad within ' + worst.toFixed(2) + 'px');
+}
 
 if (failed) {
   console.error(failed + ' failed');

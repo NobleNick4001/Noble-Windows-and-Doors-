@@ -25,10 +25,11 @@
   <script type="module">
     import { data, estimates } from '/js/core.js';
     import * as overlay from '/js/pages/overlay.js';
-    import { renderWindowRaster, productFile, warp, outerQuad, customerCaption } from '/js/overlay-render.js';
+    import { renderWindowRaster, productFile, warp, outerQuad, frameQuad, customerCaption } from '/js/overlay-render.js';
 
     const specs = await fetch('/data/overlay-specs.json').then((r) => r.json());
     const masterList = await fetch('/data/overlay/masters/manifest.json').then((r) => r.json());
+    const demoCorners = await fetch('/data/overlay/demo-corners.json').then((r) => r.json());
     const seriesId = (s) => (s === 'andersen100' || s === '100' || s === 'A100') ? 'A100' : s;
     data.rates = await fetch('/data/rates.json').then((r) => r.json());
     const e = estimates.startNew();
@@ -77,17 +78,14 @@
       }
       return { width: dw, height: dh, data };
     }
-    const quad = (w, h, box) => ([
-      { x: w * box[0], y: h * box[1] },
-      { x: w * box[2], y: h * box[3] },
-      { x: w * box[4], y: h * box[5] },
-      { x: w * box[6], y: h * box[7] },
-    ]);
+    const openingOf = (key) => demoCorners.photos[key].corners.map(([x, y]) => ({ x, y }));
     const jobs = [
-      ['hero-v250-zbar', '/assets/gallery/milgard-v300-01.jpg', { series: 'V250', type: 'hslider', color: 'black', frame: 'zbar', widthIn: 60, heightIn: 36 }, [0.09, 0.18, 0.78, 0.17, 0.80, 0.74, 0.08, 0.76], 'V250 XO black, real photo, Z-bar'],
-      ['hero-v400-adobe', '/assets/gallery/milgard-v400-tuscany-02.jpg', { series: 'V400', type: 'hslider', color: 'adobe', frame: 'block', widthIn: 60, heightIn: 36, grids: 'colonial' }, [0.075, 0.355, 0.46, 0.35, 0.47, 0.60, 0.07, 0.605], 'V400 XO Adobe, real photo, grids'],
-      ['hero-a100-sand', '/assets/gallery/andersen-100-01.jpg', { series: 'A100', type: 'vslider', color: 'sandtone', frame: 'stucco', widthIn: 36, heightIn: 60 }, [0.62, 0.22, 0.90, 0.21, 0.91, 0.74, 0.61, 0.75], 'Andersen 100 single hung, Sandtone, real photo'],
-      ['hero-a100-case', '/assets/gallery/milgard-v300-03.jpg', { series: 'A100', type: 'casement', color: 'black', frame: 'block', widthIn: 24, heightIn: 60 }, [0.38, 0.22, 0.62, 0.20, 0.64, 0.72, 0.36, 0.74], 'Andersen 100 casement, black, real photo'],
+      ['hero-v250-zbar', '/assets/gallery/milgard-v300-01.jpg', { series: 'V250', type: 'hslider', color: 'black', frame: 'zbar', widthIn: 60, heightIn: 36 }, 'v300-01', 'V250 XO black, real photo, Z-bar'],
+      ['hero-v400-adobe', '/assets/gallery/milgard-v400-tuscany-02.jpg', { series: 'V400', type: 'hslider', color: 'adobe', frame: 'block', widthIn: 60, heightIn: 36, grids: 'colonial' }, 'v400-left', 'V400 XO Adobe, one cross per sash'],
+      ['hero-a100-sand', '/assets/gallery/andersen-100-01.jpg', { series: 'A100', type: 'vslider', color: 'sandtone', frame: 'stucco', widthIn: 36, heightIn: 60 }, 'a100-right', 'Andersen 100 single hung, Sandtone, stucco fin'],
+      ['hero-a100-case', '/assets/gallery/milgard-v300-03.jpg', { series: 'A100', type: 'casement', color: 'black', frame: 'block', widthIn: 24, heightIn: 60 }, 'v303-lower', 'Andersen 100 casement, black, real photo'],
+      ['hero-v300-xo', '/assets/gallery/installed/v300-xo-white-zbar.jpg', { series: 'V300', type: 'hslider', color: 'white', frame: 'zbar', widthIn: 60, heightIn: 48 }, 'v300-xo-zbar', 'V300 XO, white, Z-bar'],
+      ['hero-iwc-pw', '/assets/gallery/installed/iwc-8200-pw-bronze.jpg', { series: '8200', type: 'picture', color: 'bronze-anodized', frame: 'block', widthIn: 36, heightIn: 48 }, 'iwc-pw', 'IWC Ambassador 8200 picture, bronze'],
     ];
     const heroHost = document.getElementById('heroes');
     const sources = new Map();
@@ -102,21 +100,35 @@
       }
       return sources.get(file);
     }
-    async function place(photoUrl, opts, box) {
+    async function place(photoUrl, opts, opening) {
       const photoIm = await loadImage(photoUrl);
       const photo = pixels(photoIm);
-      const opening = quad(photo.width, photo.height, box);
       const src = await sourceFor(opts);
-      const made = renderWindowRaster(specs, opts, src, { reflect: sky(photo, opening) });
+      const made = renderWindowRaster(specs, opts, src, {});
+      const landed = frameQuad(opening, made);
+      const miss = landed.map((p, i) => Math.hypot(p.x - opening[i].x, p.y - opening[i].y));
+      if (miss.some((d) => d > 2)) throw new Error('frame quad off by ' + miss.map((d) => d.toFixed(2)).join(','));
       const c = document.createElement('canvas');
       c.width = made.pxW; c.height = made.pxH;
       c.getContext('2d').putImageData(new ImageData(made.data, made.pxW, made.pxH), 0, 0);
       const g = photo.ctx;
       warp(g, c, outerQuad(opening, made), 1, 1);
-      return { photo: photo.canvas, made, flat: c };
+      return { photo: photo.canvas, made, flat: c, opening };
     }
-    for (const [id, url, opts, box, cap] of jobs) {
-      const { photo } = await place(url, opts, box);
+    function cornerSheet(photo, opening) {
+      const sheet = document.createElement('canvas');
+      const n = 150;
+      sheet.width = n * 4;
+      sheet.height = n;
+      const g = sheet.getContext('2d');
+      opening.forEach((p, i) => {
+        g.drawImage(photo, p.x - n / 2, p.y - n / 2, n, n, i * n, 0, n, n);
+      });
+      return sheet;
+    }
+    for (const [id, url, opts, key, cap] of jobs) {
+      const opening = openingOf(key);
+      const { photo } = await place(url, opts, opening);
       const fig = document.createElement('figure');
       fig.id = id;
       photo.style.maxWidth = '520px';
@@ -156,8 +168,9 @@
       cmp.append(fig);
     }
     const frameHost = document.getElementById('frames');
+    const house = openingOf('v300-01');
     for (const frame of ['block', 'zbar', 'stucco']) {
-      const { photo } = await place('/assets/gallery/milgard-v300-01.jpg', { series: 'V250', type: 'hslider', color: 'black', frame, widthIn: 60, heightIn: 36 }, [0.09, 0.18, 0.78, 0.17, 0.80, 0.74, 0.08, 0.76]);
+      const { photo } = await place('/assets/gallery/milgard-v300-01.jpg', { series: 'V250', type: 'hslider', color: 'black', frame, widthIn: 60, heightIn: 36 }, house);
       const fig = document.createElement('figure');
       fig.id = 'frame-' + frame;
       const fc = document.createElement('figcaption');
@@ -165,23 +178,19 @@
       fig.append(photo, fc);
       frameHost.append(fig);
     }
-    const cornerSrc = await sourceFor({ series: 'V300', type: 'casement', color: 'black' });
-    const cornerMade = renderWindowRaster(specs, { series: 'V300', type: 'casement', color: 'black', frame: 'zbar', widthIn: 28, heightIn: 48 }, cornerSrc, {});
-    const corner = document.createElement('canvas');
-    corner.width = 420; corner.height = 420;
-    const cg = corner.getContext('2d');
-    const full = document.createElement('canvas');
-    full.width = cornerMade.pxW; full.height = cornerMade.pxH;
-    full.getContext('2d').putImageData(new ImageData(cornerMade.data, cornerMade.pxW, cornerMade.pxH), 0, 0);
-    cg.drawImage(full, 0, 0, 520, 520, 0, 0, 420, 420);
-    const cfig = document.createElement('figure');
-    cfig.id = 'corner-crop';
-    const cc = document.createElement('figcaption');
-    cc.textContent = 'Corner detail, V300 casement, Z-bar';
-    cfig.append(corner, cc);
-    document.getElementById('corner').append(cfig);
+    const cornerHost = document.getElementById('corner');
+    for (const [id, url, opts, key, cap] of jobs) {
+      const opening = openingOf(key);
+      const { photo } = await place(url, opts, opening);
+      const fig = document.createElement('figure');
+      fig.id = 'corners-' + id;
+      const fc = document.createElement('figcaption');
+      fc.textContent = 'Corners ' + cap;
+      fig.append(cornerSheet(photo, opening), fc);
+      cornerHost.append(fig);
+    }
 
-    const printed = await place('/assets/gallery/milgard-v300-01.jpg', jobs[0][2], jobs[0][3]);
+    const printed = await place('/assets/gallery/milgard-v300-01.jpg', jobs[0][2], openingOf(jobs[0][3]));
     document.getElementById('print-img').src = printed.photo.toDataURL('image/jpeg', 0.85);
     document.getElementById('print-cap').textContent = customerCaption(specs, jobs[0][2]);
 

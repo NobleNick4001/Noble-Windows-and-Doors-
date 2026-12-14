@@ -1,12 +1,12 @@
-// Photoreal window built from real product-photo strips at the sourced inch sizes.
-// Glass is painted here: reflection, tint, spacer, and the operable screen.
+// Photoreal window built from showroom photos at the sourced inch sizes.
+// Glass stays transparent so the house photo shows through. An optional flat darken is off unless asked.
 
 import { layoutWindow, colorHex, sightlineIn, lipIn } from './overlay-render.js';
 
 export function productFile(series, type, color) {
   const id = series === 'andersen100' || series === '100' || series === 'A100' ? 'A100' : series;
   const style = ['hslider', 'vslider', 'picture', 'casement'].includes(type) ? type : 'hslider';
-  if (id === 'V250' || id === 'V300' || id === 'V400' || id === 'A100' || id === 'A250') {
+  if (id === 'V250' || id === 'V300' || id === 'V400' || id === 'A100' || id === 'A250' || id === '8200') {
     return `data/overlay/masters/${id}_${style}_${color}.webp`;
   }
   return '';
@@ -193,106 +193,26 @@ function drawProcedural(img, x, y, w, h, sight, meet, type, base, balance) {
 }
 
 function drawLip(img, x, y, w, h, lip, base, balance) {
-  const paint = (px, py, t) => {
-    const hi = mixc(base, [255, 255, 255], 0.42);
-    const lo = mixc(base, [0, 0, 0], 0.5);
-    let rgb = mixc(lo, hi, t);
-    const n = (hash(px, py) - 0.5) * 10;
-    rgb = rgb.map((v) => Math.max(0, Math.min(255, v + n)));
-    if (balance) rgb = rgb.map((v, i) => Math.max(0, Math.min(255, v * balance[i])));
-    put(img, img.width, px, py, rgb, 255);
-  };
-  const shade = (u) => (u < 0.12 ? 0.88 : u < 0.62 ? 0.62 : u < 0.78 ? 0.28 : 0.5);
+  let rgb = base.slice();
+  if (balance) rgb = rgb.map((v, i) => Math.max(0, Math.min(255, v * balance[i])));
   for (let i = 0; i < lip; i++) {
-    const t = shade(i / lip);
     for (let xx = x - lip; xx < x + w + lip; xx++) {
-      paint(xx, y - lip + i, t);
-      paint(xx, y + h + lip - 1 - i, shade(1 - i / lip) * 0.85);
+      put(img, img.width, xx, y - lip + i, rgb, 255);
+      put(img, img.width, xx, y + h + lip - 1 - i, rgb, 255);
     }
     for (let yy = y - lip; yy < y + h + lip; yy++) {
-      paint(x - lip + i, yy, t);
-      paint(x + w + lip - 1 - i, yy, shade(1 - i / lip) * 0.8);
+      put(img, img.width, x - lip + i, yy, rgb, 255);
+      put(img, img.width, x + w + lip - 1 - i, yy, rgb, 255);
     }
   }
 }
 
-function paintGlass(img, rect, reflect, screen, grids, bar, prairie, headShadow, hideOld = true) {
+function paintDarken(img, rect) {
   const { x, y, w, h } = rect;
   if (w < 2 || h < 2) return;
+  const a = 33;
   for (let yy = 0; yy < h; yy++) {
-    for (let xx = 0; xx < w; xx++) {
-      const u = (xx + 0.5) / w;
-      const v = (yy + 0.5) / h;
-      const edge = Math.min(u, 1 - u, v, 1 - v);
-      const fres = Math.pow(Math.max(0, 1 - edge * 7), 1.35);
-      let r = 150, g = 176, b = 188;
-      if (reflect?.data) {
-        const rx = Math.max(0, Math.min(reflect.width - 1, Math.floor(u * (reflect.width - 1))));
-        const ry = Math.max(0, Math.min(reflect.height - 1, Math.floor((1 - v) * (reflect.height - 1))));
-        const i = (ry * reflect.width + rx) * 4;
-        r = reflect.data[i];
-        g = reflect.data[i + 1];
-        b = reflect.data[i + 2];
-      } else {
-        r = 168 - v * 50;
-        g = 190 - v * 40;
-        b = 205 - v * 30;
-      }
-      r = r * 0.72 + 28;
-      g = g * 0.78 + 40;
-      b = b * 0.86 + 48;
-      const sink = 0.62 + 0.38 * (1 - v);
-      r *= sink; g *= sink; b *= sink;
-      r = r * (1 - fres * 0.45) + 245 * fres * 0.45;
-      g = g * (1 - fres * 0.45) + 248 * fres * 0.45;
-      b = b * (1 - fres * 0.4) + 255 * fres * 0.4;
-      if (yy < headShadow) {
-        const k = 1 - yy / headShadow;
-        r *= 1 - 0.45 * k;
-        g *= 1 - 0.45 * k;
-        b *= 1 - 0.4 * k;
-      }
-      if (screen) {
-        const m = ((xx + yy) % 2 === 0) ? 0.62 : 0.86;
-        r *= m; g *= m; b *= m;
-      }
-      const inset = Math.min(xx, yy, w - 1 - xx, h - 1 - yy);
-      if (inset <= 2) {
-        r = inset === 0 ? 40 : 168;
-        g = inset === 0 ? 44 : 176;
-        b = inset === 0 ? 48 : 182;
-      }
-      put(img, img.width, x + xx, y + yy, [r, g, b], hideOld ? 255 : 108);
-    }
-  }
-  if (grids === 'colonial' || grids === 'prairie') {
-    const col = [70, 74, 78];
-    const hi = [210, 214, 216];
-    if (grids === 'prairie') {
-      const ix = Math.min(prairie, w * 0.28);
-      const iy = Math.min(prairie, h * 0.28);
-      for (let t = 0; t < bar; t++) {
-        for (let xx = ix; xx < w - ix; xx++) {
-          put(img, img.width, x + xx, y + iy + t, t < 1 ? hi : col, 230);
-          put(img, img.width, x + xx, y + h - iy - t, t < 1 ? hi : col, 230);
-        }
-        for (let yy = iy; yy < h - iy; yy++) {
-          put(img, img.width, x + ix + t, y + yy, t < 1 ? hi : col, 230);
-          put(img, img.width, x + w - ix - t, y + yy, t < 1 ? hi : col, 230);
-        }
-      }
-    } else {
-      const cols = w < bar * 10 ? 1 : w < bar * 22 ? 2 : 3;
-      const rows = h < bar * 10 ? 1 : h < bar * 22 ? 2 : 3;
-      for (let i = 1; i < cols; i++) {
-        const gx = Math.round((w * i) / cols - bar / 2);
-        for (let t = 0; t < bar; t++) for (let yy = 0; yy < h; yy++) put(img, img.width, x + gx + t, y + yy, t === 0 ? hi : col, 220);
-      }
-      for (let i = 1; i < rows; i++) {
-        const gy = Math.round((h * i) / rows - bar / 2);
-        for (let t = 0; t < bar; t++) for (let xx = 0; xx < w; xx++) put(img, img.width, x + xx, y + gy + t, t === 0 ? hi : col, 220);
-      }
-    }
+    for (let xx = 0; xx < w; xx++) put(img, img.width, x + xx, y + yy, [0, 0, 0], a);
   }
 }
 
@@ -322,18 +242,15 @@ function soften(src) {
   return { width: w, height: h, data: cur };
 }
 function contactShadow(img, x, y, w, h, reach) {
-  for (let yy = y - 2; yy < y + h + reach; yy++) {
-    for (let xx = x - 2; xx < x + w + reach; xx++) {
-      let dx = 0;
-      if (xx < x) dx = x - xx;
-      else if (xx >= x + w) dx = xx - (x + w - 1);
-      let dy = 0;
-      if (yy < y) dy = y - yy;
-      else if (yy >= y + h) dy = yy - (y + h - 1);
+  const r = Math.max(1, Math.min(3, reach));
+  for (let yy = y - r; yy < y + h + r; yy++) {
+    for (let xx = x - r; xx < x + w + r; xx++) {
+      if (xx >= x && xx < x + w && yy >= y && yy < y + h) continue;
+      const dx = xx < x ? x - xx : xx >= x + w ? xx - (x + w - 1) : 0;
+      const dy = yy < y ? y - yy : yy >= y + h ? yy - (y + h - 1) : 0;
       const dist = Math.hypot(dx, dy);
-      if (dist <= 0 || dist > reach) continue;
-      const a = Math.pow(1 - dist / reach, 1.6) * (yy > y + h * 0.45 || xx > x + w * 0.55 ? 0.55 : 0.28);
-      put(img, img.width, xx, yy, [0, 0, 0], a * 255);
+      if (dist <= 0 || dist > r) continue;
+      put(img, img.width, xx, yy, [0, 0, 0], (1 - dist / r) * 64);
     }
   }
 }
@@ -517,14 +434,18 @@ function rotate(src) {
 function axisCuts(masterLen, frameNear, frameFar, rails, targetLen, targetNear, targetFar, targetRail) {
   const src = [0, frameNear];
   const dst = [0, targetNear];
-  const inner0 = targetNear;
-  const inner1 = targetLen - targetFar;
-  const rail = rails && rails.length ? rails[0] : null;
-  if (rail && rail[1] > rail[0] + 1 && inner1 - inner0 > targetRail + 4) {
-    const tw = Math.min(targetRail, inner1 - inner0 - 4);
-    const mid = (inner0 + inner1) / 2;
+  const inner0 = frameNear;
+  const inner1 = masterLen - frameFar;
+  const span = Math.max(1, inner1 - inner0);
+  const t0 = targetNear;
+  const t1 = targetLen - targetFar;
+  const kept = (rails || []).filter((p) => p && p[1] > p[0] + 1).slice().sort((a, b) => a[0] - b[0]);
+  for (const rail of kept) {
+    const a = t0 + ((rail[0] - inner0) / span) * (t1 - t0);
+    const b = t0 + ((rail[1] - inner0) / span) * (t1 - t0);
+    if (b - a < 2 || a <= t0 + 2 || b >= t1 - 2) continue;
     src.push(rail[0], rail[1]);
-    dst.push(mid - tw / 2, mid + tw / 2);
+    dst.push(a, b);
   }
   src.push(masterLen - frameFar, masterLen);
   dst.push(targetLen - targetFar, targetLen);
@@ -554,23 +475,30 @@ function stampBar(img, x, y, w, h, barImg) {
     }
   }
 }
-function paintBars(img, pane, grids, barPx, prairie, barImg) {
+function fillBar(img, x, y, w, h, rgb) {
+  const x0 = Math.round(x);
+  const y0 = Math.round(y);
+  const x1 = Math.round(x + w);
+  const y1 = Math.round(y + h);
+  for (let yy = y0; yy < y1; yy++) {
+    for (let xx = x0; xx < x1; xx++) put(img, img.width, xx, yy, rgb, 255);
+  }
+}
+function paintBars(img, pane, grids, barPx, prairie, rgb) {
   const { x, y, w, h } = pane;
-  if (w < 8 || h < 8) return;
-  const thick = Math.max(2, barPx);
+  if (w < 8 || h < 8 || !rgb) return;
+  const thick = Math.max(2, Math.min(barPx, Math.round(Math.min(w, h) * 0.045)));
   if (grids === 'prairie') {
     const ix = Math.min(prairie, w * 0.28);
     const iy = Math.min(prairie, h * 0.28);
-    stampBar(img, x + ix, y + iy, w - 2 * ix, thick, barImg);
-    stampBar(img, x + ix, y + h - iy - thick, w - 2 * ix, thick, barImg);
-    stampBar(img, x + ix, y + iy, thick, h - 2 * iy, barImg);
-    stampBar(img, x + w - ix - thick, y + iy, thick, h - 2 * iy, barImg);
+    fillBar(img, x + ix, y + iy, w - 2 * ix, thick, rgb);
+    fillBar(img, x + ix, y + h - iy - thick, w - 2 * ix, thick, rgb);
+    fillBar(img, x + ix, y + iy, thick, h - 2 * iy, rgb);
+    fillBar(img, x + w - ix - thick, y + iy, thick, h - 2 * iy, rgb);
     return;
   }
-  const cols = w < thick * 10 ? 1 : w < thick * 22 ? 2 : 3;
-  const rows = h < thick * 10 ? 1 : h < thick * 22 ? 2 : 3;
-  for (let i = 1; i < cols; i++) stampBar(img, x + Math.round((w * i) / cols - thick / 2), y, thick, h, barImg);
-  for (let i = 1; i < rows; i++) stampBar(img, x, y + Math.round((h * i) / rows - thick / 2), w, thick, barImg);
+  fillBar(img, x + (w - thick) / 2, y, thick, h, rgb);
+  fillBar(img, x, y + (h - thick) / 2, w, thick, rgb);
 }
 function paintMaster(img, source, box) {
   const g = source.guide;
@@ -590,22 +518,11 @@ function paintMaster(img, source, box) {
   const xC = axisCuts(source.width, f.left, f.right, railsX, fw, tL, tR, meetPx);
   const yC = axisCuts(source.height, f.top, f.bottom, railsY, fh, tT, tB, meetPx);
   if (lipPx > 1) {
-    const edge = 4;
+    const face = (g.frameMedian && g.frameMedian.length === 3) ? g.frameMedian : [180, 180, 176];
     for (let y = -lipPx; y < fh + lipPx; y++) {
       for (let x = -lipPx; x < fw + lipPx; x++) {
-        const inside = x >= 0 && y >= 0 && x < fw && y < fh;
-        if (inside) continue;
-        let sx;
-        let sy;
-        if (x < 0) sx = (Math.max(0, lipPx + x) / lipPx) * edge;
-        else if (x >= fw) sx = source.width - edge + ((x - fw) / lipPx) * edge;
-        else sx = mapAxis(x + 0.5, xC.src, xC.dst);
-        if (y < 0) sy = (Math.max(0, lipPx + y) / lipPx) * edge;
-        else if (y >= fh) sy = source.height - edge + ((y - fh) / lipPx) * edge;
-        else sy = mapAxis(y + 0.5, yC.src, yC.dst);
-        const p = sample(source, sx, sy);
-        if (p[3] < 20) continue;
-        put(img, img.width, ox + x, oy + y, p, p[3]);
+        if (x >= 0 && y >= 0 && x < fw && y < fh) continue;
+        put(img, img.width, ox + x, oy + y, face, 255);
       }
     }
   }
@@ -632,11 +549,11 @@ function paintMaster(img, source, box) {
       const lower = j >= 3;
       panes.push({
         x: ox + x0, y: oy + y0, w: x1 - x0, h: y1 - y0,
-        screen: (box.type === 'hslider' && right) || (box.type === 'vslider' && lower),
+        screen: false,
       });
     }
   }
-  if (!panes.length) panes.push({ x: ox + tL, y: oy + tT, w: Math.max(2, fw - tL - tR), h: Math.max(2, fh - tT - tB), screen: false });
+  if (!panes.length) panes.push({ x: ox + tL, y: oy + tT, w: Math.max(2, fw - tL - tR), h: Math.max(2, fh - tT - tB) });
   return panes;
 }
 
@@ -661,12 +578,11 @@ export function renderWindowRaster(specs, opts, source, env = {}) {
   const balance = env.balance || null;
   const tone = needsRecolor(opts.series, opts.color) ? base : null;
   const geom = source ? analyzeProduct(source) : null;
-  if (env.reflect?.data) env.reflect = soften(env.reflect);
 
   const bar = Math.max(2, Math.round((Number(specs?.grids?.barIn?.in) || 0.625) * ppi));
   const prairie = Math.max(4, Math.round((Number(specs?.grids?.prairieInsetIn?.in) || 4) * ppi));
-  const headShadow = Math.max(6, Math.round(sight * 0.45));
-  const hideOld = opts.hideOld !== false;
+  const hideOld = opts.hideOld === true;
+  const face = (source?.guide?.frameMedian && source.guide.frameMedian.length === 3) ? source.guide.frameMedian : base;
   let panes = [];
   const mastered = !!(source?.guide && source?.data);
   if (mastered) {
@@ -682,25 +598,25 @@ export function renderWindowRaster(specs, opts, source, env = {}) {
     if (opts.type === 'hslider') {
       const mid = ox + Math.round(fw / 2);
       const rail = Math.round(meet / 2);
-      panes.push({ x: ox + sight, y: oy + sight, w: mid - rail - (ox + sight), h: fh - 2 * sight, screen: false });
-      panes.push({ x: mid + rail, y: oy + sight, w: ox + fw - sight - (mid + rail), h: fh - 2 * sight, screen: true });
+      panes.push({ x: ox + sight, y: oy + sight, w: mid - rail - (ox + sight), h: fh - 2 * sight });
+      panes.push({ x: mid + rail, y: oy + sight, w: ox + fw - sight - (mid + rail), h: fh - 2 * sight });
     } else if (opts.type === 'vslider') {
       const mid = oy + Math.round(fh / 2);
       const rail = Math.round(meet / 2);
-      panes.push({ x: ox + sight, y: oy + sight, w: fw - 2 * sight, h: mid - rail - (oy + sight), screen: false });
-      panes.push({ x: ox + sight, y: mid + rail, w: fw - 2 * sight, h: oy + fh - sight - (mid + rail), screen: true });
+      panes.push({ x: ox + sight, y: oy + sight, w: fw - 2 * sight, h: mid - rail - (oy + sight) });
+      panes.push({ x: ox + sight, y: mid + rail, w: fw - 2 * sight, h: oy + fh - sight - (mid + rail) });
     } else {
-      panes.push({ x: ox + sight, y: oy + sight, w: fw - 2 * sight, h: fh - 2 * sight, screen: false });
+      panes.push({ x: ox + sight, y: oy + sight, w: fw - 2 * sight, h: fh - 2 * sight });
     }
   }
   for (const pane of panes) {
-    paintGlass(img, pane, env.reflect, pane.screen, source?.bar ? '' : opts.grids, bar, prairie, headShadow, hideOld);
-    if (source?.bar && opts.grids) paintBars(img, pane, opts.grids, bar, prairie, source.bar);
+    if (hideOld) paintDarken(img, pane);
+    if (opts.grids) paintBars(img, pane, opts.grids, bar, prairie, face);
   }
 
   const outerX = ox - lipPx;
   const outerY = oy - lipPx;
-  contactShadow(img, outerX, outerY, fw + lipPx * 2, fh + lipPx * 2, Math.max(8, Math.round(0.42 * ppi)));
+  contactShadow(img, outerX, outerY, fw + lipPx * 2, fh + lipPx * 2, 2);
 
   if (!mastered) {
     for (let y = 0; y < pxH; y += 1) {

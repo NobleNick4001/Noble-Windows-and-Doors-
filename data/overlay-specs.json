@@ -33,6 +33,11 @@
       "title": "Tuscany Double Hung 2-1/8 inch contour Z-bar, file 8225T-02 DH",
       "url": "https://www.milgard.com/sites/default/files/new-series/tuscany-series/tuscany-series-double-hung-window/field_series_detail_cad_files/Tuscany_DH_contour_z-bar.pdf"
     },
+    "iwc8200": {
+      "title": "IWC Ambassador 8200 aluminum window sheets",
+      "url": "https://www.intlwindow.com/pdfs/8200Series_HS.pdf",
+      "rev": "Horizontal sliding sheet and the Ambassador brochure. Picture sheet is 8200Series_PW.pdf."
+    },
     "v400manual": {
       "title": "Tuscany / Montecito architectural manual (casement section states the shared frame styles)",
       "url": "https://www.milgard.com/sites/default/files/new-series/tuscany-series/arch_manuals/tuscany-montecito_arch_manual_casement_06-01-17_0.pdf",
@@ -436,6 +441,66 @@
         "operable": "lower",
         "where": "A250 single hung, series 1520: the lower sash slides up inside the fixed upper sash."
       }
+    },
+    "8200": {
+      "brand": "IWC",
+      "name": "Ambassador 8200",
+      "customerSeries": "IWC Ambassador 8200",
+      "styles": ["hslider", "picture"],
+      "colors": ["bronze-anodized"],
+      "frames": ["block", "nailfin"],
+      "zbarOffered": false,
+      "depthIn": {
+        "in": 2.75,
+        "label": "2-3/4",
+        "source": "iwc8200",
+        "where": "Ambassador brochure and the 8200 horizontal-sliding sheet: frame depth is 2-3/4 inches. Nail-on fin setback is 1-3/8 inch.",
+        "estimate": false
+      },
+      "sightlineIn": {
+        "in": 1.75,
+        "label": "1-3/4",
+        "source": "iwc8200",
+        "where": "8200 horizontal-sliding sheet egress: opening height = net frame height minus 3-1/2 inch. The sheet calls the sightline even, so each side is 1-3/4. The picture sheet does not print a different sightline.",
+        "estimate": false
+      },
+      "frameFaceIn": {
+        "in": 0.75,
+        "label": "3/4",
+        "source": "iwc8200",
+        "where": "The 1-3/4 sightline is the published deduction. The split between the frame leg and the sash is not called out, so the frame leg is a best estimate.",
+        "estimate": true
+      },
+      "meetingIn": {
+        "in": 2.25,
+        "label": "2-1/4",
+        "source": "iwc8200",
+        "where": "XO egress: opening width = net frame width / 2 minus 2-7/8 inch. With a 1-3/4 sightline that leaves 2-1/4 between the two daylight openings.",
+        "estimate": false
+      },
+      "checkRailIn": {
+        "in": 1.75,
+        "label": "1-3/4",
+        "source": "iwc8200",
+        "where": "Single hung is not in this drawing set. Placeholder only.",
+        "estimate": true
+      },
+      "interiorIn": {
+        "in": 1.75,
+        "label": "1-3/4",
+        "source": "iwc8200",
+        "where": "Even sightline. Used as the interior stop.",
+        "estimate": true
+      },
+      "xo": {
+        "exteriorSash": "right",
+        "where": "The installed Noble XO is drawn from the exterior. The vent is the right sash in that photo."
+      },
+      "sh": {
+        "fixed": "upper",
+        "operable": "lower",
+        "where": "Not used. Ambassador single hung is not in this overlay."
+      }
     }
   },
   "frames": {
@@ -618,7 +683,13 @@
         "A250": {
           "hex": "#605F6B",
           "source": "showroom",
-          "where": "Left jamb of the Noble showroom A250 single hung samples as #605F6B. Under the showroom lights the anodized frame reads dark bronze-gray. This is the photo, not a printed chip.",
+          "where": "Left jamb of the Noble showroom A250 single hung samples as #605F6B. The installed exterior photo is darker in daylight, about #1C2127. The swatch stays the showroom sample.",
+          "estimate": false
+        },
+        "8200": {
+          "hex": "#222A30",
+          "source": "iwc8200",
+          "where": "Jamb of the installed Ambassador picture window, IMG 7229. Bronze anodized reads near-black outdoors. Not a printed chip.",
           "estimate": false
         }
       }

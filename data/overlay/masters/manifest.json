@@ -180,16 +180,16 @@
    "file": "data/overlay/masters/A250_vslider_bronze-anodized.webp",
    "candidate": false,
    "origin": "photo",
-   "widthPx": 854,
-   "heightPx": 1280,
+   "widthPx": 548,
+   "heightPx": 1100,
    "bandIn": 1.3125,
    "includesFin": false,
-   "note": "Noble showroom Milgard A250 single hung, bronze anodized.",
+   "note": "Installed A250 single hung, bronze anodized (IMG 3512). Replaces the showroom crop, which had a brown sill gap. The showroom jamb was lighter under those lights.",
    "framePx": {
-    "left": 27,
-    "right": 27,
-    "top": 27,
-    "bottom": 27
+    "left": 21,
+    "right": 18,
+    "top": 32,
+    "bottom": 48
    },
    "glassRectsPx": [
     [
@@ -212,11 +212,11 @@
      656
     ]
    ],
-   "pixelsPerInch": 20.571,
+   "pixelsPerInch": 20.19,
    "frameMedian": [
-    79,
-    70,
-    68
+    52,
+    54,
+    55
    ]
   },
   {
@@ -465,16 +465,16 @@
    "file": "data/overlay/masters/A250_picture_bronze-anodized.webp",
    "candidate": false,
    "origin": "derived",
-   "widthPx": 854,
-   "heightPx": 1280,
+   "widthPx": 548,
+   "heightPx": 1100,
    "bandIn": 1.3125,
    "includesFin": false,
    "note": "Derived from the A250 single-hung showroom photo. Check rail removed so it reads as a picture.",
    "framePx": {
-    "left": 27,
-    "right": 27,
-    "top": 27,
-    "bottom": 27
+    "left": 21,
+    "right": 18,
+    "top": 32,
+    "bottom": 48
    },
    "glassRectsPx": [
     [
@@ -486,7 +486,7 @@
    ],
    "meetingStileXPx": [],
    "meetingRailYPx": [],
-   "pixelsPerInch": 20.571,
+   "pixelsPerInch": 20.19,
    "frameMedian": [
     79,
     70,
@@ -1205,47 +1205,28 @@
    "style": "hslider",
    "color": "white",
    "file": "data/overlay/masters/V250_hslider_white.webp",
-   "candidate": true,
-   "origin": "recolor",
-   "widthPx": 1280,
-   "heightPx": 834,
+   "candidate": false,
+   "origin": "photo",
+   "widthPx": 398,
+   "heightPx": 497,
    "bandIn": 1.25,
    "includesFin": false,
-   "note": "Recolor candidate of the V250 black slider toward vinyl white.",
+   "note": "Installed V250 XO, white. The Z-bar was trimmed inside a stucco popout, so this is the sash and frame only, not a lip-width sample. About 400px wide.",
    "framePx": {
-    "left": 64,
-    "right": 50,
-    "top": 51,
-    "bottom": 50
+    "left": 18,
+    "right": 25,
+    "top": 9,
+    "bottom": 25
    },
-   "glassRectsPx": [
-    [
-     64,
-     51,
-     609,
-     784
-    ],
-    [
-     687,
-     51,
-     1230,
-     784
-    ]
-   ],
-   "meetingStileXPx": [
-    [
-     609,
-     687
-    ]
-   ],
+   "glassRectsPx": [],
+   "meetingStileXPx": [],
    "meetingRailYPx": [],
-   "pixelsPerInch": 40.4,
+   "pixelsPerInch": 17.2,
    "frameMedian": [
-    244,
-    244,
-    241
-   ],
-   "recoloredFrom": "V250_hslider_black"
+    216,
+    221,
+    219
+   ]
   },
   {
    "id": "V250_picture_adobe",
@@ -1329,16 +1310,16 @@
    "file": "data/overlay/masters/A250_vslider_clear-anodized.webp",
    "candidate": true,
    "origin": "recolor",
-   "widthPx": 854,
-   "heightPx": 1280,
+   "widthPx": 548,
+   "heightPx": 1100,
    "bandIn": 1.3125,
    "includesFin": false,
    "note": "Recolor candidate of the bronze single hung toward a light clear-anodized mill finish. No clear showroom photo.",
    "framePx": {
-    "left": 27,
-    "right": 27,
-    "top": 27,
-    "bottom": 27
+    "left": 21,
+    "right": 18,
+    "top": 32,
+    "bottom": 48
    },
    "glassRectsPx": [
     [
@@ -1361,7 +1342,7 @@
      656
     ]
    ],
-   "pixelsPerInch": 20.571,
+   "pixelsPerInch": 20.19,
    "frameMedian": [
     198,
     200,
@@ -1377,16 +1358,16 @@
    "file": "data/overlay/masters/A250_picture_clear-anodized.webp",
    "candidate": true,
    "origin": "recolor",
-   "widthPx": 854,
-   "heightPx": 1280,
+   "widthPx": 548,
+   "heightPx": 1100,
    "bandIn": 1.3125,
    "includesFin": false,
    "note": "Recolor of the derived A250 picture toward clear anodized.",
    "framePx": {
-    "left": 27,
-    "right": 27,
-    "top": 27,
-    "bottom": 27
+    "left": 21,
+    "right": 18,
+    "top": 32,
+    "bottom": 48
    },
    "glassRectsPx": [
     [
@@ -1398,13 +1379,218 @@
    ],
    "meetingStileXPx": [],
    "meetingRailYPx": [],
-   "pixelsPerInch": 20.571,
+   "pixelsPerInch": 20.19,
    "frameMedian": [
     198,
     200,
     198
    ],
    "recoloredFrom": "A250_picture_bronze-anodized"
+  },
+  {
+   "id": "V300_hslider_white",
+   "series": "V300",
+   "style": "hslider",
+   "color": "white",
+   "file": "data/overlay/masters/V300_hslider_white.webp",
+   "candidate": false,
+   "origin": "photo",
+   "widthPx": 740,
+   "heightPx": 789,
+   "bandIn": 2.5625,
+   "includesFin": false,
+   "note": "Installed V300 XO, white, Z-bar on stucco (IMG 3157). Frame only; the Z-bar lip is drawn from the 1-1/2 inch Trinsic section.",
+   "framePx": {
+    "left": 33,
+    "right": 64,
+    "top": 18,
+    "bottom": 48
+   },
+   "glassRectsPx": [],
+   "meetingStileXPx": [],
+   "meetingRailYPx": [],
+   "pixelsPerInch": 15.805,
+   "frameMedian": [
+    220,
+    225,
+    226
+   ]
+  },
+  {
+   "id": "8200_picture_bronze-anodized",
+   "series": "8200",
+   "style": "picture",
+   "color": "bronze-anodized",
+   "file": "data/overlay/masters/8200_picture_bronze-anodized.webp",
+   "candidate": false,
+   "origin": "photo",
+   "widthPx": 948,
+   "heightPx": 1086,
+   "bandIn": 1.75,
+   "includesFin": false,
+   "note": "Installed IWC Ambassador picture, bronze anodized (IMG 7229). Sightline from the 8200 sliding-sheet egress deduction.",
+   "framePx": {
+    "left": 35,
+    "right": 83,
+    "top": 58,
+    "bottom": 31
+   },
+   "glassRectsPx": [],
+   "meetingStileXPx": [],
+   "meetingRailYPx": [],
+   "pixelsPerInch": 26.571,
+   "frameMedian": [
+    46,
+    56,
+    65
+   ]
+  },
+  {
+   "id": "8200_hslider_bronze-anodized",
+   "series": "8200",
+   "style": "hslider",
+   "color": "bronze-anodized",
+   "file": "data/overlay/masters/8200_hslider_bronze-anodized.webp",
+   "candidate": false,
+   "origin": "photo",
+   "widthPx": 1100,
+   "heightPx": 622,
+   "bandIn": 1.75,
+   "includesFin": false,
+   "note": "Installed IWC Ambassador XO, bronze anodized (IMG 7228).",
+   "framePx": {
+    "left": 24,
+    "right": 63,
+    "top": 76,
+    "bottom": 47
+   },
+   "glassRectsPx": [],
+   "meetingStileXPx": [],
+   "meetingRailYPx": [],
+   "pixelsPerInch": 31.429,
+   "frameMedian": [
+    59,
+    65,
+    74
+   ]
+  },
+  {
+   "id": "8900_hslider_bronze-anodized",
+   "series": "8900",
+   "style": "hslider",
+   "color": "bronze-anodized",
+   "file": "data/overlay/masters/8900_hslider_bronze-anodized.webp",
+   "candidate": false,
+   "origin": "photo",
+   "widthPx": 1005,
+   "heightPx": 1100,
+   "bandIn": 1.75,
+   "includesFin": false,
+   "note": "Installed Ambassador sliding door (IMG 7240). Stored only. The overlay does not draw patio doors.",
+   "framePx": {
+    "left": 17,
+    "right": 26,
+    "top": 50,
+    "bottom": 68
+   },
+   "glassRectsPx": [],
+   "meetingStileXPx": [],
+   "meetingRailYPx": [],
+   "pixelsPerInch": 21.714,
+   "frameMedian": [
+    30,
+    31,
+    31
+   ]
+  },
+  {
+   "series": "V300",
+   "style": "hslider",
+   "widthPx": 740,
+   "heightPx": 789,
+   "bandIn": 2.5625,
+   "includesFin": false,
+   "framePx": {
+    "left": 33,
+    "right": 64,
+    "top": 18,
+    "bottom": 48
+   },
+   "glassRectsPx": [],
+   "meetingStileXPx": [],
+   "meetingRailYPx": [],
+   "pixelsPerInch": 15.805,
+   "id": "V300_hslider_black",
+   "color": "black",
+   "file": "data/overlay/masters/V300_hslider_black.webp",
+   "origin": "recolor",
+   "candidate": true,
+   "note": "Recolor of the installed white V300 slider toward black. No black V300 slider photo.",
+   "recoloredFrom": "V300_hslider_white",
+   "frameMedian": [
+    22,
+    22,
+    24
+   ]
+  },
+  {
+   "series": "V300",
+   "style": "hslider",
+   "widthPx": 740,
+   "heightPx": 789,
+   "bandIn": 2.5625,
+   "includesFin": false,
+   "framePx": {
+    "left": 33,
+    "right": 64,
+    "top": 18,
+    "bottom": 48
+   },
+   "glassRectsPx": [],
+   "meetingStileXPx": [],
+   "meetingRailYPx": [],
+   "pixelsPerInch": 15.805,
+   "id": "V300_hslider_adobe",
+   "color": "adobe",
+   "file": "data/overlay/masters/V300_hslider_adobe.webp",
+   "origin": "recolor",
+   "candidate": true,
+   "note": "Recolor of the installed white V300 slider toward the V400 Adobe frame.",
+   "recoloredFrom": "V300_hslider_white",
+   "frameMedian": [
+    189,
+    172,
+    154
+   ]
+  },
+  {
+   "id": "V400Tuscany_stack_white",
+   "series": "V400Tuscany",
+   "style": "stack",
+   "color": "white",
+   "file": "data/overlay/masters/V400Tuscany_stack_white.webp",
+   "candidate": false,
+   "origin": "photo",
+   "widthPx": 1200,
+   "heightPx": 1600,
+   "bandIn": 0,
+   "includesFin": false,
+   "note": "Installed V400 Tuscany picture over an XO, white. Stored only. The quote catalog has one V400 line, and this sculpted stack is not the plain V400 master.",
+   "framePx": {
+    "left": 0,
+    "right": 0,
+    "top": 0,
+    "bottom": 0
+   },
+   "glassRectsPx": [],
+   "meetingStileXPx": [],
+   "meetingRailYPx": [],
+   "pixelsPerInch": 0,
+   "frameMedian": [
+    230,
+    230,
+    226
+   ]
   }
  ]
 }

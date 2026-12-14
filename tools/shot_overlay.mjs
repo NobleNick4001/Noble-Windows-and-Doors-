@@ -33,9 +33,16 @@ await shot('#hero-v250-zbar', 'overlay-v250-xo-black-zbar.png');
 await shot('#hero-v400-adobe', 'overlay-v400-xo-adobe-grids.png');
 await shot('#hero-a100-sand', 'overlay-a100-sh-sandtone.png');
 await shot('#hero-a100-case', 'overlay-a100-casement-black.png');
+await shot('#hero-v300-xo', 'overlay-v300-xo-white-zbar.png');
+await shot('#hero-iwc-pw', 'overlay-iwc-8200-pw.png');
 await shot('#compare', 'overlay-vs-product.png');
 await shot('#frames', 'overlay-block-zbar-stucco.png');
-await shot('#corner-crop', 'overlay-corner.png');
+await shot('#corners-hero-v250-zbar', 'overlay-corners-v250.png');
+await shot('#corners-hero-v400-adobe', 'overlay-corners-v400.png');
+await shot('#corners-hero-a100-sand', 'overlay-corners-a100-sand.png');
+await shot('#corners-hero-a100-case', 'overlay-corners-a100-case.png');
+await shot('#corners-hero-v300-xo', 'overlay-corners-v300-xo.png');
+await shot('#corners-hero-iwc-pw', 'overlay-corners-iwc-pw.png');
 await shot('#print-sheet', 'overlay-print.png');
 
 await page.click('#ov-sample');
