@@ -265,17 +265,18 @@ export function render(root) {
   const left = h('div', { class: 'col' });
   left.append(
     h('div', { class: 'card' }, h('h3', {}, 'Series'), h('div', { class: 'chips' }, brand.series.map((s) => h('button', { class: 'chip' + (s.id === calc.series ? ' on' : ''), onclick: () => { calc.series = s.id; persist(); rerender(); } }, s.name)))),
-    h('div', { class: 'card' }, h('h3', {}, series.id === '8900' ? 'Door type' : 'Window type'), h('div', { class: 'tiles' }, typeIds.map((t) => {
+    h('div', { class: 'card' }, h('div', { class: 'lbl' }, series.id === '8900' ? 'Door' : 'Style'), h('div', { class: 'chips', id: 'style-picks' }, typeIds.map((t) => {
       const code = typeName(t, 'code');
       const full = typeName(t);
-      const hint = typeName(t, 'hint');
       const tip = code !== full ? full : '';
       return h('button', {
-        class: 'tile' + (t === calc.type ? ' on' : ''),
+        type: 'button',
+        class: 'chip pick' + (t === calc.type ? ' on' : ''),
+        id: 'pick-style-' + t,
         title: tip || null,
-        'aria-label': hint ? `${code}, ${hint}` : (tip ? `${code}, ${tip}` : null),
+        'aria-label': tip ? `${code}, ${tip}` : null,
         onclick: () => { calc.type = t; persist(); rerender(); },
-      }, icon(t, frameKeyFor(calc.color)), h('span', {}, code), hint ? h('small', { class: 'style-hint' }, hint) : null);
+      }, code);
     }))),
     h('div', { class: 'card' }, h('h3', {}, 'Size'),
       h('div', { class: 'room-size' },
