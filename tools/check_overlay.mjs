@@ -1,6 +1,7 @@
 import { readFileSync, statSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { renderWindowSVG, layoutWindow, homography, mapPoint, usesDrawing } from '../js/overlay-render.js';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const read = (path) => readFileSync(join(root, path), 'utf8');
@@ -107,6 +108,64 @@ else ok('estimate shows overlays');
 const sw = read('sw.js');
 if (!sw.includes('data/overlay/manifest.json') || !sw.includes('manifest?.assets')) fail('service worker should cache overlay files from the manifest');
 else ok('service worker caches the manifest list');
+
+const specs = JSON.parse(read('data/overlay-specs.json'));
+const drawSeries = [
+  ['V300', ['white', 'black', 'adobe']],
+  ['V400', ['white', 'black', 'adobe']],
+  ['A100', ['white', 'black', 'sandtone']],
+];
+const drawTypes = ['hslider', 'vslider', 'picture'];
+const drawFrames = ['block', 'zbar', 'stucco', 'nailfin'];
+let drawn = 0;
+for (const [series, colors] of drawSeries) {
+  for (const type of drawTypes) {
+    for (const color of colors) {
+      if (!usesDrawing(specs, series === 'A100' ? 'andersen100' : series, type, color)) fail('drawing should cover ' + series + ' ' + type + ' ' + color);
+      for (const frame of drawFrames) {
+        if (series === 'A100' && frame === 'zbar') continue;
+        let svg;
+        try {
+          svg = renderWindowSVG(specs, { series, type, color, frame, widthIn: 36, heightIn: 60, grids: 'colonial' });
+        } catch (err) {
+          fail('render threw ' + series + ' ' + type + ' ' + color + ' ' + frame + ' ' + err.message);
+          continue;
+        }
+        if (!svg.svg.includes('<svg') || svg.svg.includes('NaN') || svg.svg.includes('undefined')) fail('bad svg ' + series + ' ' + type + ' ' + color + ' ' + frame);
+        drawn++;
+      }
+    }
+  }
+}
+if (drawn < 18) fail('expected at least the 18 series x style x color drawings, got ' + drawn);
+else ok('rendered ' + drawn + ' series x style x color x frame drawings');
+
+const block = layoutWindow(specs, { series: 'V300', type: 'hslider', frame: 'block', widthIn: 36, heightIn: 48 });
+const zbar = layoutWindow(specs, { series: 'V300', type: 'hslider', frame: 'zbar', widthIn: 36, heightIn: 48 });
+const stucco = layoutWindow(specs, { series: 'V300', type: 'hslider', frame: 'stucco', widthIn: 36, heightIn: 48 });
+if (!(zbar.lip > block.lip && zbar.outerW > block.outerW)) fail('V300 Z-bar should lap outside the block frame');
+else ok('V300 Z-bar lip ' + zbar.lip + ' in');
+if (!(stucco.lip > 0 && stucco.outerW > block.outerW && stucco.outerW !== zbar.outerW)) fail('V300 stucco fin should differ from block and Z-bar');
+else ok('V300 stucco fin lip ' + stucco.lip + ' in');
+const aBlock = layoutWindow(specs, { series: 'A100', type: 'picture', frame: 'block', widthIn: 48, heightIn: 36 });
+const aFin = layoutWindow(specs, { series: 'A100', type: 'picture', frame: 'stucco', widthIn: 48, heightIn: 36 });
+if (!(aFin.lip > 0 && aFin.outerW > aBlock.outerW)) fail('Andersen flush fin should lap outside the insert frame');
+else ok('Andersen flush fin lip ' + aFin.lip + ' in, sightline ' + aFin.sight + ' in');
+if (!page.includes('ov-loupe') || !page.includes('ov-lock') || !page.includes('ov-compare') || !page.includes('pick-frame-stucco')) fail('overlay page missing loupe, lock, compare, or stucco fin');
+else ok('placement loupe, size lock, before/after, and stucco fin are on the page');
+if (/replaceChildren\(\s*[^)]*\bnull\b/.test(page)) fail('null is still passed into replaceChildren');
+else ok('replaceChildren is not handed a null child');
+
+const H = homography([{ x: 0, y: 0 }, { x: 10, y: 0 }, { x: 10, y: 8 }, { x: 0, y: 8 }], [{ x: 1, y: 2 }, { x: 30, y: 0 }, { x: 28, y: 22 }, { x: 2, y: 20 }]);
+const back = mapPoint(H, 10, 8);
+if (!H || Math.hypot(back.x - 28, back.y - 22) > 0.05) fail('homography should map the fourth corner');
+else ok('4-corner homography');
+
+for (const needle of ['data/overlay-specs.json', 'js/overlay-render.js']) {
+  if (!sw.includes(needle)) fail('service worker should precache ' + needle);
+}
+if (!sw.includes('nwd-sales-v85-window-overlay')) fail('cache should be v85');
+else ok('cache nwd-sales-v85-window-overlay');
 
 if (failed) {
   console.error(failed + ' failed');

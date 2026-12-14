@@ -1,0 +1,193 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Window overlay preview</title>
+  <base href="/">
+  <link rel="stylesheet" href="/css/styles.css">
+  <style>
+    body { background: #eef1f4; }
+    .shot-block { margin: 1rem; background: #fff; border: 1px solid #d5dbe3; border-radius: 14px; padding: .6rem; }
+    .shot-block h2 { margin: .2rem .4rem .5rem; }
+    .hero-grid, .frame-grid { display: flex; flex-wrap: wrap; gap: 12px; }
+    .hero-grid canvas, .frame-grid canvas { width: 420px; height: auto; background: #222; border-radius: 10px; }
+    .frame-grid canvas { width: 280px; background: #d9c7a6; }
+    #sheet { width: 100%; height: auto; background: #d9c7a6; }
+    #phone-frame { width: 390px; margin: 1rem; background: #eef1f4; border: 8px solid #0b1f3a; border-radius: 28px; overflow: hidden; }
+    #print-sheet { max-width: 720px; margin: 1rem; background: #fff; padding: 1.2rem; }
+    figcaption, .cap { font-weight: 700; color: #0b1f3a; margin-top: .35rem; }
+  </style>
+</head>
+<body>
+  <section class="shot-block" id="heroes"><h2>On the house</h2><div class="hero-grid" id="hero-grid"></div></section>
+  <section class="shot-block" id="compare-block"><h2>Before / after</h2><canvas id="compare" width="1200" height="825"></canvas></section>
+  <section class="shot-block" id="frames-block"><h2>Block, Z-bar, stucco fin</h2><div class="frame-grid" id="frame-grid"></div></section>
+  <section class="shot-block" id="sheet-block"><h2>All 18, plus frame types</h2><canvas id="sheet"></canvas></section>
+  <section id="print-sheet">
+    <div id="sh-overlays">
+      <h3>Window overlay</h3>
+      <figure class="sh-overlay">
+        <img id="print-img" alt="Window overlay">
+        <figcaption id="print-cap"></figcaption>
+      </figure>
+    </div>
+  </section>
+  <div id="phone-frame"><div id="live"></div></div>
+  <script type="module">
+    import { data, estimates } from '/js/core.js';
+    import * as overlay from '/js/pages/overlay.js';
+    import {
+      renderWindowSVG, warp, outerQuad, paintSampleHouse, sampleOpening, customerCaption,
+    } from '/js/overlay-render.js';
+
+    const specs = await fetch('/data/overlay-specs.json').then((r) => r.json());
+    data.rates = await fetch('/data/rates.json').then((r) => r.json());
+
+    const e = estimates.startNew();
+    e.customer = { name: 'Sample Home', first: 'Sample', last: 'Home', address: '12 Stucco Lane', phone: '', email: '' };
+    e.lines = [
+      { id: 'l1', brand: 'milgard', series: 'V300', type: 'hslider', color: 'ww', w: 48, h: 36, install: { frameType: 'zbar', type: 'standard', surcharges: [] }, options: ['grids'], addons: [] },
+      { id: 'l2', brand: 'milgard', series: 'V400', type: 'vslider', color: 'bb', w: 36, h: 60, install: { frameType: 'block', type: 'block', surcharges: [] }, options: [], addons: [] },
+      { id: 'l3', brand: 'andersen', series: '100', type: 'picture', color: 'sandtone', w: 48, h: 36, install: { frameType: 'zbar', type: 'standard', surcharges: [] }, options: [], addons: [] },
+    ];
+    estimates.save(e);
+
+    function house() {
+      const c = document.createElement('canvas');
+      c.width = 1400;
+      c.height = 960;
+      paintSampleHouse(c.getContext('2d'), c.width, c.height);
+      return c;
+    }
+    function loadSvg(drawn) {
+      return new Promise((resolve, reject) => {
+        const im = new Image();
+        im.onload = () => {
+          const c = document.createElement('canvas');
+          c.width = drawn.pxW;
+          c.height = drawn.pxH;
+          c.getContext('2d').drawImage(im, 0, 0);
+          resolve(c);
+        };
+        im.onerror = reject;
+        im.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(drawn.svg);
+      });
+    }
+    async function composite(opts, { compare = 1 } = {}) {
+      const photo = house();
+      const opening = sampleOpening(photo.width, photo.height);
+      const drawn = renderWindowSVG(specs, { ...opts, ppi: 30 });
+      const src = await loadSvg(drawn);
+      const g = photo.getContext('2d');
+      g.save();
+      if (compare < 0.995) {
+        g.beginPath();
+        g.rect(0, 0, photo.width * compare, photo.height);
+        g.clip();
+      }
+      warp(g, src, outerQuad(opening, drawn), 1, 1);
+      g.restore();
+      if (compare > 0.02 && compare < 0.995) {
+        const x = photo.width * compare;
+        g.strokeStyle = '#fff';
+        g.lineWidth = 6;
+        g.beginPath();
+        g.moveTo(x, 0);
+        g.lineTo(x, photo.height);
+        g.stroke();
+        g.strokeStyle = '#f15a22';
+        g.lineWidth = 3;
+        g.stroke();
+      }
+      return photo;
+    }
+    function card(canvas, caption, id) {
+      const fig = document.createElement('figure');
+      fig.id = id;
+      canvas.style.width = '420px';
+      fig.append(canvas, Object.assign(document.createElement('figcaption'), { className: 'cap', textContent: caption }));
+      return fig;
+    }
+
+    const heroes = [
+      ['hero-v300-white', { series: 'V300', type: 'hslider', color: 'white', frame: 'block', widthIn: 48, heightIn: 36 }, 'Milgard V300 Horizontal Slider, White'],
+      ['hero-v400-black', { series: 'V400', type: 'vslider', color: 'black', frame: 'block', widthIn: 36, heightIn: 60 }, 'Milgard V400 Single Hung, Black'],
+      ['hero-a100-sand', { series: 'A100', type: 'picture', color: 'sandtone', frame: 'block', widthIn: 48, heightIn: 36 }, 'Andersen 100 Picture, Sandtone'],
+      ['hero-v300-adobe', { series: 'V300', type: 'hslider', color: 'adobe', frame: 'block', widthIn: 48, heightIn: 36, grids: 'colonial' }, 'Milgard V300 Horizontal Slider, Adobe'],
+    ];
+    const grid = document.getElementById('hero-grid');
+    for (const [id, opts, cap] of heroes) {
+      const photo = await composite(opts);
+      grid.append(card(photo, cap, id));
+    }
+    const cmp = await composite(heroes[0][1], { compare: 0.46 });
+    const compareCanvas = document.getElementById('compare');
+    compareCanvas.getContext('2d').drawImage(cmp, 0, 0, compareCanvas.width, compareCanvas.height);
+
+    const frameHost = document.getElementById('frame-grid');
+    for (const frame of ['block', 'zbar', 'stucco']) {
+      const drawn = renderWindowSVG(specs, { series: 'V300', type: 'hslider', color: 'white', frame, widthIn: 36, heightIn: 48, ppi: 26 });
+      const src = await loadSvg(drawn);
+      const c = document.createElement('canvas');
+      c.width = src.width + 40;
+      c.height = src.height + 70;
+      const g = c.getContext('2d');
+      g.fillStyle = '#d9c7a6';
+      g.fillRect(0, 0, c.width, c.height);
+      g.drawImage(src, 20, 16);
+      g.fillStyle = '#0b1f3a';
+      g.font = '700 28px sans-serif';
+      g.fillText(frame === 'zbar' ? 'Z-bar' : frame === 'stucco' ? 'Stucco fin' : 'Block', 20, c.height - 24);
+      const fig = document.createElement('figure');
+      fig.id = 'frame-' + frame;
+      fig.append(c);
+      frameHost.append(fig);
+    }
+
+    const combos = [];
+    for (const series of ['V300', 'V400', 'A100']) {
+      const colors = series === 'A100' ? ['white', 'black', 'sandtone'] : ['white', 'black', 'adobe'];
+      for (const type of ['hslider', 'vslider', 'picture']) {
+        for (const color of colors) combos.push({ series, type, color, frame: 'block' });
+      }
+    }
+    for (const series of ['V300', 'V400', 'A100']) {
+      for (const frame of series === 'A100' ? ['block', 'stucco', 'nailfin'] : ['block', 'zbar', 'stucco', 'nailfin']) {
+        combos.push({ series, type: 'hslider', color: 'white', frame, extra: true });
+      }
+    }
+    const cell = 220;
+    const cols = 6;
+    const rows = Math.ceil(combos.length / cols);
+    const sheet = document.getElementById('sheet');
+    sheet.width = cols * cell;
+    sheet.height = rows * (cell + 36);
+    const sg = sheet.getContext('2d');
+    sg.fillStyle = '#d9c7a6';
+    sg.fillRect(0, 0, sheet.width, sheet.height);
+    for (let i = 0; i < combos.length; i++) {
+      const item = combos[i];
+      const drawn = renderWindowSVG(specs, { ...item, widthIn: item.type === 'vslider' ? 28 : 40, heightIn: item.type === 'vslider' ? 48 : 32, ppi: 8, grids: '' });
+      const src = await loadSvg(drawn);
+      const col = i % cols;
+      const row = Math.floor(i / cols);
+      const x = col * cell + 8;
+      const y = row * (cell + 36) + 8;
+      const scale = Math.min((cell - 16) / src.width, (cell - 28) / src.height);
+      sg.drawImage(src, x, y, src.width * scale, src.height * scale);
+      sg.fillStyle = '#0b1f3a';
+      sg.font = '600 13px sans-serif';
+      const label = item.series + ' ' + (item.type === 'hslider' ? 'XO' : item.type === 'vslider' ? 'SH' : 'PW') + ' ' + item.color + (item.extra ? ' ' + item.frame : '');
+      sg.fillText(label, x, y + src.height * scale + 16);
+    }
+
+    const printPhoto = await composite({ series: 'V300', type: 'hslider', color: 'white', frame: 'zbar', widthIn: 48, heightIn: 36 });
+    document.getElementById('print-img').src = printPhoto.toDataURL('image/jpeg', 0.85);
+    document.getElementById('print-cap').textContent = customerCaption(specs, { series: 'V300', type: 'hslider', color: 'white', frame: 'zbar' });
+
+    overlay.render(document.getElementById('live'));
+    window.__overlayReady = true;
+  </script>
+</body>
+</html>
