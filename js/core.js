@@ -429,7 +429,7 @@ export function compactWindowLine(line, { includeBrand = false, ascii = false } 
 const QUOTE_FRAME = { zbar: 'Z-bar', block: 'Block frame', nailfin: 'Nailing fin' };
 export function glassPackageName(line) {
   const brand = line?.brand === 'iwc_window' || line?.brand === 'iwc_door' ? 'iwc' : line?.brand;
-  if (brand === 'milgard') return 'SunCoat Max Low-E (dual pane, argon)';
+  if (brand === 'milgard') return 'SunCoat Max Low-E glass';
   if (brand === 'andersen') return 'Dual-Pane Low-E SmartSun';
   if (brand === 'iwc') return 'Xtreme Low-E';
   return '';

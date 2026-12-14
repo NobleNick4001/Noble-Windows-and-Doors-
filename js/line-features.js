@@ -1,18 +1,21 @@
 // Customer-facing feature chips for one quote line. The rep builder does not use this.
-// Each phrase is taken from data already in the repo, or from Nick's screen rule
-// for Andersen and Milgard windows and sliding patio doors.
+// Glass, screen, and Milgard warranty lines follow Nick's confirmed product rules.
+// Andersen and IWC warranty lines are shortened from the manufacturer's own warranty.
 //
-// Left off until Nick confirms them:
-// - High-heat glazing bead. The calculator says "where available" and names no series.
-//   V250 OneLink samples say EdgeGardMAX spacer, not a high-heat bead.
-// - Full Lifetime Warranty and accidental glass breakage on V250, V400, and A250.
-//   Only the V300 rate block says "Glass Breakage + Full Lifetime Warranty".
-// - An Andersen warranty, argon fill, or glazing bead. None of those are in the repo.
-// - The IWC 8800 Ambassador lifetime limited warranty on 8200 or 8900.
-// - A screen on AX650. The catalog says no screens. Those are not sliding patio doors.
+// Still omitted:
+// - High-heat glazing bead on doors, V250, A250, and AX650. Nick limited it to V300 and V400 windows.
+// - Full Lifetime Warranty on V250 and A250.
+// - A screen on AX650. The catalog says those doors have no screen.
+// - Argon on AX650. Nick named SunCoat Max for every Milgard line, and argon for Andersen and IWC.
+// - IWC glass-breakage coverage. The IWC warranty extends that only to Gentry 5400.
 // - Prehung (Steves) features. That sheet has no feature or warranty list.
 
 const VINYL = new Set(['V250', 'V300', 'V400']);
+const MILGARD_DOOR_TYPES = new Set(['2panel', '3panel', '4panel']);
+const LIFETIME_SERIES = new Set(['V300', 'V400']);
+const GLASS = 'SunCoat Max Low-E glass';
+const ANDERSEN_WARRANTY = 'Transferable 20-year glass and 10-year parts limited warranty';
+const IWC_WARRANTY = 'Lifetime limited warranty for the original single-family homeowner (not transferable)';
 
 const BRAND_NAMES = {
   milgard: 'Milgard',
@@ -117,18 +120,18 @@ export function lineFeatures(line) {
   const features = [];
 
   if (brand === 'milgard' && series === 'AX650') {
-    features.push('Tempered SunCoatMAX glass');
+    features.push(GLASS);
+    features.push('Tempered glass');
     return features;
   }
 
   if (brand === 'milgard' && (VINYL.has(series) || series === 'A250')) {
-    // variable-rates.json milgard.V300.warranty. Used for V300 windows and V300 sliding doors.
-    if (series === 'V300') {
+    if (LIFETIME_SERIES.has(series)) {
       features.push('Full Lifetime Warranty');
       features.push('Accidental glass breakage coverage');
     }
-    // glassPackageName already tells the customer "SunCoat Max Low-E (dual pane, argon)".
-    features.push('SunCoat Max Low-E glass');
+    if (LIFETIME_SERIES.has(series) && !MILGARD_DOOR_TYPES.has(type)) features.push('High-heat glazing bead');
+    features.push(GLASS);
     features.push('Argon gas fill');
     screenIncluded(features);
     addGlassUpgrades(features, picked);
@@ -137,6 +140,7 @@ export function lineFeatures(line) {
   }
 
   if (brand === 'milgard') {
+    features.push(GLASS);
     screenIncluded(features);
     addGlassUpgrades(features, picked);
     addPureView(features, picked);
@@ -144,7 +148,9 @@ export function lineFeatures(line) {
   }
 
   if (brand === 'andersen') {
+    features.push(ANDERSEN_WARRANTY);
     features.push('Dual-Pane Low-E SmartSun glass');
+    features.push('Argon gas fill');
     // Patio door price includes tempered glass and the full fiberglass screen.
     if (type === 'patio_door_2p') features.push('Tempered glass');
     screenIncluded(features);
@@ -154,6 +160,7 @@ export function lineFeatures(line) {
   }
 
   if (brand === 'iwc' && series === '8900') {
+    features.push(IWC_WARRANTY);
     features.push('Xtreme Low-E glass');
     features.push('Tempered glass');
     features.push('Argon gas fill');
@@ -165,7 +172,9 @@ export function lineFeatures(line) {
   }
 
   if (brand === 'iwc' && series === '8200') {
+    features.push(IWC_WARRANTY);
     features.push('Xtreme Low-E glass');
+    features.push('Argon gas fill');
     // The fitted slider includes a standard screen. Picture does not.
     if (type === 'hslider' || picked.has('screen')) screenIncluded(features);
     addGlassUpgrades(features, picked);
@@ -173,9 +182,9 @@ export function lineFeatures(line) {
   }
 
   if (brand === 'iwc' && series === '8800') {
+    features.push(IWC_WARRANTY);
     features.push('Thermally broken frame');
     features.push('Low-E glass');
-    features.push('Lifetime limited warranty for the original homeowner');
     return features;
   }
 

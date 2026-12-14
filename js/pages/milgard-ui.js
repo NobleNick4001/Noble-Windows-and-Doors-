@@ -263,9 +263,9 @@ export function renderMilgard(root, { calc, persist, rerender }) {
   const axDaylight = ax && ax650Model(data.ax650, calc.type)?.width?.daylight;
   left.append(h('p', { class: 'fine' }, ax
     ? (axDaylight
-      ? 'Pocket width is the opening (daylight). Height is the net frame. Glass is Tempered SunCoatMAX. No screen.'
-      : 'AX650 sizes are the net frame. Glass is Tempered SunCoatMAX. No screen.')
-    : 'SunCoatMAX, high heat bead where available, and Full Lifetime where available are included. Windows include a standard fiberglass screen. Doors include an upgraded fiberglass screen. Door sizes are the net frame, not the rough opening.'));
+      ? 'Pocket width is the opening (daylight). Height is the net frame. Glass is tempered SunCoat Max Low-E glass. No screen.'
+      : 'AX650 sizes are the net frame. Glass is tempered SunCoat Max Low-E glass. No screen.')
+    : 'SunCoat Max Low-E glass is included. V300 and V400 windows include a high-heat glazing bead. V300 and V400 include Full Lifetime and accidental glass breakage. Windows include a standard fiberglass screen. Doors include an upgraded fiberglass screen. Door sizes are the net frame, not the rough opening.'));
   left.append(seg('Product', [['window', 'Window'], ['door', 'Patio door']], calc.product, setKind));
   left.append(seg('Series', calc.product === 'door' ? DOOR_SERIES : WINDOW_SERIES, calc.series, (id) => { calc.series = id; persist(); rerender(); }));
   if (ax) {
@@ -329,7 +329,7 @@ export function renderMilgard(root, { calc, persist, rerender }) {
 
   if (ax) {
     left.append(seg('Color', ax650Colors(), calc.color, (id) => { calc.color = id; persist(); rerender(); }));
-    left.append(h('p', { class: 'fine', id: 'ax650-glass' }, 'Glass: Tempered SunCoatMAX. No screen.'));
+    left.append(h('p', { class: 'fine', id: 'ax650-glass' }, 'Glass: tempered SunCoat Max Low-E glass. No screen.'));
   } else if (calc.product === 'door') {
     left.append(seg('Color', doorColorChoices(calc.series), calc.color, (id) => { calc.color = id; persist(); rerender(); }));
   }
@@ -618,7 +618,7 @@ export function ax650LineEditor(line, onChange, idp = 'ax-') {
       onclick: () => { line.color = c.id; onChange(); },
     }, c.name))),
     current?.width?.daylight ? h('p', { class: 'fine', id: idp + 'daylight' }, 'Width is the opening (daylight) width.') : null,
-    h('p', { class: 'fine', id: idp + 'glass' }, 'Glass: Tempered SunCoatMAX. No screen.'));
+    h('p', { class: 'fine', id: idp + 'glass' }, 'Glass: tempered SunCoat Max Low-E glass. No screen.'));
 }
 
 export function milgardLineEditor(line, onChange, idp = 'mg-') {
