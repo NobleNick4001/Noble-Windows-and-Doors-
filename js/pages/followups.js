@@ -2,6 +2,7 @@ import { h, fmt, toast, estimates, browserOffline, OFFLINE_MESSAGE } from '../co
 import { mineTabs } from '../mine-tabs.js';
 import { registerAttention } from '../attention.js';
 import { isAdmin, loadFollowUps, completeFollowUp, snoozeFollowUp, syncFromHubspot } from '../cloud.js';
+import { logFollowUpPanel, submitLogFollowUp } from '../log-followup.js';
 import { dueBucket, formatPhoenix, isDueOrOverdue } from '../../supabase/functions/_shared/assistant.js';
 
 let rows = [];
@@ -83,7 +84,7 @@ export async function refreshFromHubspot() {
   return { ...res, syncError: '', statusLine: `Updated just now · ${count} ${noun}` };
 }
 
-export function followUpCards(list, { now = new Date(), busyId = '', onDone, onSnooze, onOpen } = {}) {
+export function followUpCards(list, { now = new Date(), busyId = '', loggingId = '', onDone, onSnooze, onOpen, onLog, onSaveLog, onCancelLog } = {}) {
   const open = (list || []).filter((row) => (row.status || 'open') === 'open');
   if (!open.length) {
     return h('div', { class: 'card', id: 'followups-empty' },
@@ -122,12 +123,21 @@ export function followUpCards(list, { now = new Date(), busyId = '', onDone, onS
         h('button', {
           type: 'button', class: 'btn', id: 'followup-snooze-3-' + row.id,
           disabled: busy ? true : null, onclick: () => onSnooze?.(row, 3),
-        }, 'Snooze 3 days'))));
+        }, 'Snooze 3 days'),
+        h('button', {
+          type: 'button', class: 'btn', id: 'followup-log-' + row.id,
+          disabled: busy ? true : null, onclick: () => onLog?.(row),
+        }, 'Log follow-up')),
+      loggingId === row.id ? logFollowUpPanel({
+        idPrefix: row.id,
+        onCancel: () => onCancelLog?.(),
+        onSave: (fields) => onSaveLog?.(row, fields),
+      }) : null));
   });
   return box;
 }
 
-export function followUpsPage({ rows: list, refreshing = false, message = '', statusLine = '', busyId = '', now, onRefresh, onDone, onSnooze, onOpen } = {}) {
+export function followUpsPage({ rows: list, refreshing = false, message = '', statusLine = '', busyId = '', loggingId = '', now, onRefresh, onDone, onSnooze, onOpen, onLog, onSaveLog, onCancelLog } = {}) {
   return h('div', { class: 'page', id: 'followups-page' },
     mineTabs('followups'),
     h('div', { class: 'row between wrap gap' },
@@ -143,11 +153,12 @@ export function followUpsPage({ rows: list, refreshing = false, message = '', st
     h('p', { class: 'fine', id: 'followup-schedule' }, 'The first follow-up is the next business day after the estimate is shown. Then every 3 business days, until the deposit is paid or the customer says no. Snooze is 1 or 3 business days.'),
     message ? h('p', { class: 'warn', id: 'followups-error' }, message) : null,
     !message && statusLine ? h('p', { class: 'fine', id: 'followups-status' }, statusLine) : null,
-    message ? null : followUpCards(list, { now, busyId, onDone, onSnooze, onOpen }));
+    message ? null : followUpCards(list, { now, busyId, loggingId, onDone, onSnooze, onOpen, onLog, onSaveLog, onCancelLog }));
 }
 
 export async function render(root) {
   let busyId = '';
+  let loggingId = '';
   let refreshing = false;
   let message = '';
   let statusLine = '';
@@ -158,6 +169,7 @@ export async function render(root) {
       message,
       statusLine,
       busyId,
+      loggingId,
       onRefresh: async () => {
         if (refreshing) return;
         if (browserOffline()) {
@@ -178,6 +190,33 @@ export async function render(root) {
       onDone,
       onSnooze: (row, days) => onSnooze({ ...row, snoozeDays: days }),
       onOpen: openRow,
+      onLog: (row) => { loggingId = loggingId === row.id ? '' : row.id; draw(); },
+      onCancelLog: () => { loggingId = ''; draw(); },
+      onSaveLog: async (row, fields) => {
+        busyId = row.id;
+        draw();
+        const res = await submitLogFollowUp({
+          followUpId: row.id,
+          estimateId: row.estimate_id,
+          type: fields.type,
+          outcome: fields.outcome,
+          note: fields.note,
+        });
+        busyId = '';
+        if (!res.ok) {
+          message = res.error || 'The follow-up was not logged.';
+          statusLine = '';
+          draw();
+          return;
+        }
+        loggingId = '';
+        statusLine = fields.outcome === 'Still deciding'
+          ? nameOf(row) + ' logged. Next follow-up is in 3 business days.'
+          : nameOf(row) + ' logged.';
+        message = '';
+        await refresh();
+        draw();
+      },
     }));
   };
   function openRow(row) {

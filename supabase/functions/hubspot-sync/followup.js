@@ -68,6 +68,39 @@ export function nextFollowUpAfterDone(estimate, completedAt = new Date()) {
   return { schedule: true, due: repeatFollowUpDue(completedAt) };
 }
 
+export const LOG_FOLLOW_UP_TYPES = Object.freeze(['Call', 'Text', 'Email', 'Voicemail', 'In person']);
+export const LOG_FOLLOW_UP_OUTCOMES = Object.freeze(['Still deciding', 'Deposit paid', 'Said no']);
+
+export function loggedFollowUpNote({ type, note, at = new Date() }) {
+  const when = new Intl.DateTimeFormat('en-US', {
+    timeZone: 'America/Phoenix',
+    month: 'short',
+    day: 'numeric',
+  }).format(new Date(at));
+  const clean = String(note || '').replace(/\s+/g, ' ').trim();
+  const head = `Last time: ${type}, ${when}`;
+  return clean ? `${head}: ${clean}` : head;
+}
+
+// Still deciding closes the open follow-up (or records one done when none
+// was due) and schedules the next call 3 business days out. Deposit paid
+// and Said no close the open follow-up and do not schedule another.
+export function logFollowUpPlan({ outcome, hasOpen, estimate, at = new Date() }) {
+  const deciding = outcome === 'Still deciding';
+  const closed = outcome === 'Deposit paid' || outcome === 'Said no';
+  if (!deciding && !closed) return { ok: false, error: 'Choose how it went.' };
+  if (!LOG_FOLLOW_UP_OUTCOMES.includes(outcome)) return { ok: false, error: 'Choose how it went.' };
+  const scheduleNext = deciding && followUpsContinue(estimate);
+  return {
+    ok: true,
+    markOpenDone: !!hasOpen,
+    insertDone: !hasOpen,
+    scheduleNext,
+    due: scheduleNext ? repeatFollowUpDue(at) : null,
+    sale: outcome === 'Deposit paid' ? 'deposit' : outcome === 'Said no' ? 'lost' : null,
+  };
+}
+
 export function moneyLabel(amount) {
   const n = Number(amount);
   const value = Number.isFinite(n) ? n : 0;
