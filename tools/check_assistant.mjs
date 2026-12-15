@@ -244,7 +244,7 @@ eq(accounts.includes('Mike'), false, 'Accounts does not mention Mike');
 const nav = read('../js/app.js');
 has(nav, 'followup-badge', 'the nav has the follow-up badge');
 const sw = read('../sw.js');
-has(sw, "const CACHE = 'nwd-sales-v96-refresh-feedback'", 'service worker cache was bumped');
+has(sw, "const CACHE = 'nwd-sales-v98-clear-measurements'", 'service worker cache was bumped');
 has(read('../js/pages/followups.js'), 'Log follow-up', 'each follow-up card can log one done outside the app');
 has(read('../js/pages/leads.js'), "id: 'lead-log'", 'a lead can log a follow-up when none is due');
 has(read('../supabase/functions/hubspot-sync/index.ts'), "action === 'log-followup'", 'logging a follow-up goes through hubspot-sync');

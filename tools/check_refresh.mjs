@@ -35,7 +35,7 @@ has(page, "href: '#/leads'", 'the waiting hint opens the Leads tab');
 has(page, 'aria-busy', 'Refresh marks itself busy');
 has(page, "class: 'spin'", 'Refresh shows a spinner while it runs');
 has(page, 'res.error', 'a failed reload shows the error and keeps the old rows');
-has(sw, "const CACHE = 'nwd-sales-v96-refresh-feedback'", 'service worker cache was bumped');
+has(sw, "const CACHE = 'nwd-sales-v98-clear-measurements'", 'service worker cache was bumped');
 
 if (process.exitCode) console.error('refresh check failed');
 else console.log('refresh check ok');
