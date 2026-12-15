@@ -1,6 +1,7 @@
 // Sales-assistant dates, metrics, and mail. No network.
 import { readFileSync } from 'node:fs';
-import { addBusinessDays, followUpDue, resolveTaskOwner, shouldCreateFollowUp } from '../supabase/functions/hubspot-sync/followup.js';
+import { addBusinessDays, firstFollowUpDue, followUpChain, followUpDue, resolveTaskOwner, shouldCreateFollowUp } from '../supabase/functions/hubspot-sync/followup.js';
+import { sourceLabel } from '../js/lead-labels.js';
 import {
   buildDigestHtml, buildWeeklyHtml, buildWeeklyReport, closeRate, currentMonth, digestPlan, digestSubject,
   dueBucket, formatCloseRate, formatMonth, formatSyncedAgo, formatWeek, hubspotAppointmentRows, hubspotBodyAllowed,
@@ -22,6 +23,20 @@ const read = (rel) => readFileSync(new URL(rel, import.meta.url), 'utf8');
 eq(addBusinessDays(new Date('2026-11-16T15:00:00.000Z'), 2).toISOString(), '2026-11-18T00:00:00.000Z', 'Monday plus two business days is Wednesday');
 eq(followUpDue(new Date('2026-11-16T15:00:00.000Z'), 2), '2026-11-19T00:00:00.000Z', 'Monday lands at Wednesday 5pm Phoenix');
 eq(followUpDue(new Date('2026-11-13T15:00:00.000Z'), 2), '2026-11-18T00:00:00.000Z', 'Friday skips the weekend to Tuesday 5pm Phoenix');
+const shownMonday = new Date('2026-11-16T15:00:00.000Z');
+const chain = followUpChain(shownMonday, 3);
+eq(chain[0], firstFollowUpDue(shownMonday), 'first follow-up is the next business day');
+eq(chain[0], '2026-11-18T00:00:00.000Z', 'Monday shown is due Tuesday 5pm Phoenix');
+eq(chain[1], followUpDue(new Date(chain[0]), 3), 'the next follow-up is 3 business days later');
+eq(chain[1], '2026-11-21T00:00:00.000Z', 'then Friday 5pm Phoenix');
+eq(chain[2], followUpDue(new Date(chain[1]), 3), 'the one after that is another 3 business days');
+eq(chain[2], '2026-11-26T00:00:00.000Z', 'then the following Wednesday 5pm Phoenix');
+eq(sourceLabel('OFFLINE'), 'Offline', 'offline source');
+eq(sourceLabel('ORGANIC_SEARCH'), 'Google search', 'organic source');
+eq(sourceLabel('PAID_SOCIAL'), 'Facebook/Instagram ad', 'paid social source');
+eq(sourceLabel('DIRECT_TRAFFIC'), 'Website', 'direct source');
+eq(sourceLabel('REFERRALS'), 'Referral', 'referral source');
+eq(sourceLabel('SOME_NEW_SOURCE'), 'Some New Source', 'unknown sources become title case');
 eq(addBusinessDays(new Date('2026-11-14T15:00:00.000Z'), 1).toISOString().slice(0, 10), '2026-11-16', 'Saturday starts the count on Monday');
 
 const mondayMorning = new Date('2026-11-16T14:00:00.000Z');
@@ -60,6 +75,7 @@ const source = {
     { id: 'e3', owner_id: 'eric', customer_name: 'Cam', status: 'presented', total_amount: 2000, presented_at: '2026-11-01T18:00:00.000Z', updated_at: '2026-11-01T18:00:00.000Z', created_at: '2026-11-01T18:00:00.000Z' },
     { id: 'e4', owner_id: 'eric', customer_name: 'Dee', status: 'presented', total_amount: 3000, presented_at: '2026-11-14T18:00:00.000Z', updated_at: '2026-11-15T18:00:00.000Z', created_at: '2026-11-14T18:00:00.000Z' },
     { id: 'e5', owner_id: 'eric', customer_name: 'Gone', status: 'presented', total_amount: 9000, presented_at: '2026-11-02T18:00:00.000Z', updated_at: '2026-11-02T18:00:00.000Z', deleted_at: '2026-11-03T18:00:00.000Z' },
+    { id: 'e6', owner_id: 'eric', customer_name: 'Fay', status: 'won', total_amount: 800, presented_at: '2026-10-20T18:00:00.000Z', won_at: '2026-11-12T18:00:00.000Z', updated_at: '2026-11-12T18:00:00.000Z' },
   ],
   followUps: [
     { id: 'f1', owner_id: 'eric', estimate_id: 'e4', due_at: '2026-11-12T00:00:00.000Z', status: 'done', completed_at: '2026-11-12T18:00:00.000Z', created_at: '2026-11-10T18:00:00.000Z', updated_at: '2026-11-12T18:00:00.000Z' },
@@ -76,9 +92,10 @@ const source = {
 const report = buildWeeklyReport(source, week);
 const row = report.reps.find((rep) => rep.id === 'eric');
 eq(report.reps.some((rep) => rep.id === 'nick'), false, 'an admin with no jobs is left out of the report');
-eq(row.signed, 1, 'one signed job that week');
+eq(row.deposits, 1, 'one deposit paid that week');
+eq(row.signed, 1, 'signed on the report is the deposit count');
 eq(row.lost, 1, 'one lost job that week');
-eq(row.closeRate, 0.5, 'close rate is signed divided by signed plus lost');
+eq(row.closeRate, 0.5, 'close rate is deposits paid divided by deposits paid plus no');
 eq(formatCloseRate(row.closeRate), '50%', 'close rate is a percent');
 eq(formatCloseRate(closeRate(0, 0)), '—', 'no signed or lost jobs has no rate');
 eq(row.appointmentsSet, 2, 'appointments set counts the app and HubSpot');
@@ -86,7 +103,7 @@ eq(row.appointmentsHeld, 3, 'held counts estimates marked presented that week');
 eq(row.followUpsDue, 2, 'due counts follow-ups whose due time is in the week');
 eq(row.followUpsDone, 1, 'done counts follow-ups completed in the week');
 eq(row.followUpsOverdue, 2, 'overdue means still open past due at the end of Sunday');
-eq(row.pipelineValue, 5000, 'pipeline is the estimate total of open presented jobs');
+eq(row.pipelineValue, 6000, 'pipeline keeps a signed job that is still waiting on the deposit');
 eq(row.stalled.length, 1, 'one deal has had no activity for 7 days');
 eq(row.stalled[0].customerName, 'Cam', 'the stalled deal is the quiet presented job');
 eq(row.stalled[0].total, 2000, 'stalled amount is the estimate total');
@@ -102,10 +119,15 @@ eq(isStalledDeal(
   asOf,
 ), false, 'activity inside the 7 days is not stalled');
 eq(isStalledDeal(
-  { presented_at: '2026-11-01T18:00:00.000Z', signed_at: '2026-11-10T18:00:00.000Z' },
+  { presented_at: '2026-11-01T18:00:00.000Z', signed_at: '2026-11-10T18:00:00.000Z', status: 'signed' },
   ['2026-10-01T18:00:00.000Z'],
   asOf,
-), false, 'a signed job is not a stalled presented deal');
+), true, 'a signed job still waiting on the deposit can be stalled');
+eq(isStalledDeal(
+  { presented_at: '2026-11-01T18:00:00.000Z', won_at: '2026-11-10T18:00:00.000Z', status: 'won' },
+  ['2026-10-01T18:00:00.000Z'],
+  asOf,
+), false, 'a deposit-paid job is not stalled');
 eq(isStalledDeal(
   { presented_at: '2026-11-01T18:00:00.000Z', lost_at: '2026-11-10T18:00:00.000Z' },
   ['2026-10-01T18:00:00.000Z'],
@@ -137,7 +159,7 @@ eq(digestRaw.includes('ada@example.com'), false, 'customer email is not in the d
 const weeklyHtml = buildWeeklyHtml(report);
 eq(/margin/i.test(weeklyHtml.replace(/style="[^"]*"/g, '')), false, 'weekly report does not mention margin');
 has(weeklyHtml, 'Cam', 'weekly report names the stalled customer');
-has(weeklyHtml, '$5,000.00', 'weekly pipeline is the estimate total');
+has(weeklyHtml, '$6,000.00', 'weekly pipeline keeps the signed job that is waiting on a deposit');
 has(weeklyHtml, '50%', 'weekly close rate is shown');
 const recipients = weeklyRecipients({});
 eq(recipients.to, 'mgr@noblewandd.com', 'weekly report defaults to Nick');
@@ -201,7 +223,8 @@ eq(accounts.includes('Mike'), false, 'Accounts does not mention Mike');
 const nav = read('../js/app.js');
 has(nav, 'followup-badge', 'the nav has the follow-up badge');
 const sw = read('../sw.js');
-has(sw, "const CACHE = 'nwd-sales-v93-rep-margins'", 'service worker cache was bumped');
+has(sw, "const CACHE = 'nwd-sales-v94-lead-ux'", 'service worker cache was bumped');
+has(page, "id: 'btn-deposit'", 'a signed estimate can mark the deposit paid');
 has(sw, 'js/ax650.js', 'AX650 stays precached');
 has(sw, 'js/vendor/supabase-js-2.119.0.mjs', 'vendored supabase-js stays precached');
 
@@ -227,12 +250,12 @@ const dash = monthMetrics({
 eq(dash.appointmentsSet, 2, 'appointments set this month');
 eq(dash.appointmentsHeld, 3, 'appointments held are estimates presented this month');
 eq(dash.presented, 3, 'estimates presented this month');
-eq(dash.wonCount, 2, 'won count includes the Won button and a signed job');
-eq(dash.wonDollars, 6000, 'won dollars');
+eq(dash.wonCount, 1, 'a signed job without a deposit is not a sale');
+eq(dash.wonDollars, 5000, 'deposit dollars leave out the signed job');
 eq(dash.lostCount, 1, 'lost count');
 eq(dash.lostDollars, 2000, 'lost dollars');
-eq(dash.closeRate, 2 / 3, 'close rate is won divided by won plus lost');
-eq(dash.pipeline, 9000, 'open pipeline is current and ignores the month and deleted rows');
+eq(dash.closeRate, 1 / 2, 'close rate is deposits paid divided by deposits paid plus no');
+eq(dash.pipeline, 10000, 'a signed job waiting on the deposit stays in the pipeline');
 eq(dash.invalidCount, 0, 'a month with no invalid leads counts zero');
 const withInvalid = monthMetrics({
   ownerId: 'eric',
@@ -257,10 +280,10 @@ const withInvalid = monthMetrics({
 });
 eq(withInvalid.lostCount, 1, 'an invalid lead is not a lost job');
 eq(withInvalid.lostDollars, 2000, 'invalid dollars stay out of lost');
-eq(withInvalid.closeRate, 2 / 3, 'close rate ignores the invalid lead');
+eq(withInvalid.closeRate, 1 / 2, 'close rate ignores the invalid lead and a signature');
 eq(withInvalid.appointmentsSet, 1, 'an appointment on an invalid lead is not counted');
 eq(withInvalid.invalidCount, 1, 'invalid count is the rep’s own invalid leads');
-eq(withInvalid.pipeline, 9000, 'an invalid lead is not pipeline');
+eq(withInvalid.pipeline, 10000, 'an invalid lead is not pipeline');
 const invalidDigest = digestPlan({
   reps: [eric],
   followUps: [

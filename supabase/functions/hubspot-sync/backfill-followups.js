@@ -2,7 +2,7 @@
 // Reads HubSpot notes, calls, and emails. Does not create or edit anything in HubSpot.
 // The note falls back to the estimate when HubSpot has nothing newer.
 
-import { engagementBody, followUpDue, pickLatestEngagement, planFollowUpBackfill } from './followup.js';
+import { engagementBody, firstFollowUpDue, pickLatestEngagement, planFollowUpBackfill } from './followup.js';
 
 const KINDS = [
   { name: 'notes', properties: 'hs_note_body,hs_timestamp' },
@@ -71,7 +71,7 @@ export async function backfillPresentedFollowUps({ admin, profiles, get }) {
       engagementByEstimateId[estimate.id] = null;
     }
   }
-  const due = followUpDue(new Date(), 2);
+  const due = firstFollowUpDue(new Date());
   for (const plan of planFollowUpBackfill({ estimates: mine, openFollowUps, engagementByEstimateId })) {
     if (plan.action === 'insert') {
       const saved = await admin.from('follow_ups').insert({

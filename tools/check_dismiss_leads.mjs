@@ -25,9 +25,9 @@ const skipped = leadUpsertPlan({
 }, { hubspot_contact_id: 'c1', hubspot_deal_id: 'd9', name: 'Again' }, '2026-11-19T15:00:00.000Z');
 eq(skipped, { action: 'skip' }, 'a dismissed HubSpot id is not inserted again');
 
-eq(mineAttentionTotal(2, 3), 5, 'the Mine bubble is new leads plus follow-ups due');
-eq(mineAttentionTotal(0, 0), 0, 'a zero total hides the Mine bubble');
-eq(mineAttentionTotal(1, 0), 1, 'follow-ups at zero leave only the new-lead count');
+eq(mineAttentionTotal(2, 3), 2, 'the Mine bubble is new leads only');
+eq(mineAttentionTotal(0), 0, 'a zero total hides the Mine bubble');
+eq(mineAttentionTotal(1, 4), 1, 'follow-ups are not added to the Mine bubble');
 
 const sql = read('../supabase/migrations/012_dismiss_leads.sql');
 const page = read('../js/pages/leads.js');
@@ -56,7 +56,9 @@ has(page, "href: call", 'the phone number is a tel link');
 has(page, 'maps.apple.com', 'the address opens maps');
 eq(page.includes("leadAction('dismiss'"), false, 'dismiss does not call the HubSpot function');
 has(cloud, "leadRpc('lead_dismiss'", 'dismiss uses the SQL RPC');
-has(app, 'mineAttentionTotal', 'the Mine tab badge is the sum of the section counts');
+has(app, 'mineAttentionTotal', 'the Mine tab badge is new leads');
+has(app, 'followup-badge', 'the More tab badge is follow-ups');
+has(read('../js/mine-tabs.js'), '#/saved/active', 'called leads have an Active list');
 has(tabs, "'mine-badge-' + id", 'each Mine chip can show a bubble');
 has(tabs, '#/saved/leads', 'New Leads is a Mine chip');
 has(tabs, '#/saved/followups', 'Follow-ups is a Mine chip');

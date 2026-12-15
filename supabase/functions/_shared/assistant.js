@@ -111,17 +111,24 @@ export function isOpenPresented(estimate, asOf) {
   if (!estimate?.presented_at) return false;
   if (estimate.deleted_at && new Date(estimate.deleted_at).getTime() < asOf.getTime()) return false;
   if (new Date(estimate.presented_at).getTime() >= asOf.getTime()) return false;
-  if (estimate.signed_at && new Date(estimate.signed_at).getTime() < asOf.getTime()) return false;
+  if (estimate.status === 'won' || estimate.deposit_paid_at) return false;
   if (estimate.won_at && new Date(estimate.won_at).getTime() < asOf.getTime()) return false;
   if (estimate.lost_at && new Date(estimate.lost_at).getTime() < asOf.getTime()) return false;
   return true;
 }
 
-export function wonStamp(estimate) {
+// A sale is the deposit, not the signature. A signed agreement with no deposit
+// stays open ("Signed, deposit due") and is not in the close rate.
+export function depositPaidStamp(estimate) {
   if (!estimate || estimate.deleted_at || estimate.status === 'lost' || estimate.lost_at) return null;
+  if (estimate.deposit_paid_at) return estimate.deposit_paid_at;
   if (estimate.won_at) return estimate.won_at;
-  if (estimate.status === 'won' || estimate.status === 'signed') return estimate.signed_at || null;
+  if (estimate.status === 'won') return estimate.won_at || estimate.deposit_paid_at || null;
   return null;
+}
+
+export function wonStamp(estimate) {
+  return depositPaidStamp(estimate);
 }
 
 export function isStalledDeal(estimate, times, asOf) {
@@ -208,7 +215,8 @@ export function buildWeeklyReport({ reps, estimates = [], followUps = [], appoin
   const rows = people.map((rep) => {
     const mine = (row) => row.owner_id === rep.id && !row.deleted_at && !tiedToInvalidLead(row, invalid);
     const jobs = estimates.filter((row) => row.owner_id === rep.id && !row.deleted_at && !invalid.estimateIds.has(row.id));
-    const signed = jobs.filter((row) => inRange(wonStamp(row), week)).length;
+    const deposits = jobs.filter((row) => inRange(depositPaidStamp(row), week)).length;
+    const signed = deposits;
     const lost = jobs.filter((row) => inRange(row.lost_at, week)).length;
     const held = jobs.filter((row) => inRange(row.presented_at, week)).length;
     const set = appointments.filter((row) => mine(row) && inRange(row.set_at, week) && (row.source === 'app' || row.source === 'hubspot')).length;
@@ -228,6 +236,7 @@ export function buildWeeklyReport({ reps, estimates = [], followUps = [], appoin
       name: rep.full_name || rep.email || 'Rep',
       email: String(rep.email || '').trim().toLowerCase(),
       signed,
+      deposits,
       lost,
       closeRate: closeRate(signed, lost),
       appointmentsSet: set,
@@ -381,7 +390,7 @@ export function buildWeeklyHtml({ week, reps, invalidCount = 0 }) {
     return `<div style="border:1px solid #d5dbe3;border-radius:12px;padding:12px 14px;margin:0 0 12px;">
       <div style="font-weight:800;color:#0b1f3a;margin-bottom:6px;">${esc(rep.name)}</div>
       <table style="width:100%;border-collapse:collapse;">
-        ${metricRow('Close rate', `${formatCloseRate(rep.closeRate)} (${rep.signed} signed, ${rep.lost} lost)`)}
+        ${metricRow('Close rate', `${formatCloseRate(rep.closeRate)} (${rep.deposits ?? rep.signed} deposits paid, ${rep.lost} no)`)}
         ${metricRow('Appointments set', String(rep.appointmentsSet))}
         ${metricRow('Appointments held', String(rep.appointmentsHeld))}
         ${metricRow('Follow-ups due', String(rep.followUpsDue))}
@@ -394,7 +403,7 @@ export function buildWeeklyHtml({ week, reps, invalidCount = 0 }) {
     </div>`;
   }).join('');
   const body = `
-    <p style="margin:0 0 12px;">Monday through Sunday, Phoenix time. Close rate is signed divided by signed plus lost. Invalid leads are not in that rate. Overdue follow-ups were still open past their due time at the end of Sunday. Pipeline is the estimate total of presented jobs that were still open. Amounts are the estimate total.</p>
+    <p style="margin:0 0 12px;">Monday through Sunday, Phoenix time. Close rate is deposits paid divided by deposits paid plus no. A signed agreement without a deposit is not a sale. Invalid leads are not in that rate. Overdue follow-ups were still open past their due time at the end of Sunday. Pipeline is the estimate total of jobs still waiting on a deposit or a no. Amounts are the estimate total.</p>
     <p style="margin:0 0 12px;">Invalid leads: ${esc(String(invalidCount))}. They are not in the close rate.</p>
     ${blocks || '<p>No reps.</p>'}
     <p style="margin:16px 0 0;color:#5c6770;font-size:13px;">Sent to the manager and the chief of staff. Customers are not copied.</p>`;
@@ -442,8 +451,8 @@ function sumAmounts(rows) {
 export function isCurrentPipeline(estimate) {
   if (!estimate || estimate.deleted_at) return false;
   if (estimate.status === 'lost' || estimate.lost_at) return false;
-  if (estimate.status === 'won' || estimate.status === 'signed' || estimate.won_at || estimate.signed_at) return false;
-  return estimate.status === 'presented';
+  if (estimate.status === 'won' || estimate.won_at || estimate.deposit_paid_at) return false;
+  return estimate.status === 'presented' || estimate.status === 'signed';
 }
 
 export function monthMetrics({ estimates = [], appointments = [], ownerId, month, leads = [] }) {
@@ -492,8 +501,9 @@ export function formatSyncedAgo(iso, now = new Date()) {
   return `Synced ${hours} hours ago`;
 }
 
-export function snoozeDue(from = new Date()) {
-  return followUpDue(from, 2);
+export function snoozeDue(from = new Date(), days = 1) {
+  const n = Number(days) === 3 ? 3 : 1;
+  return followUpDue(from, n);
 }
 
 export const UNCONTACTED_RULE = 'A HubSpot contact, or a deal that is not Closed Won or Closed Lost, is an uncontacted lead when its hubspot_owner_id equals the rep’s profiles.hubspot_owner_id and it has no associated call, email, note, or meeting. A blank owner id matches nothing.';

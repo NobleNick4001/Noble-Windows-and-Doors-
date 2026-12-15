@@ -90,7 +90,7 @@ for (const needle of ['auth.getUser', "profile?.role !== 'admin'", 'estimate.own
   has(sendFn, needle, 'send-estimate function');
 }
 const hubFn = read('../supabase/functions/hubspot-sync/index.ts');
-for (const needle of ['followUp', 'hs_task_subject', '/crm/v3/objects/tasks', '/crm/v3/owners/', 'hubspot_owner_id', 'followUpDue', 'followUpTitle']) {
+for (const needle of ['followUp', 'hs_task_subject', '/crm/v3/objects/tasks', '/crm/v3/owners/', 'hubspot_owner_id', 'firstFollowUpDue', 'followUpTitle']) {
   has(hubFn, needle, 'hubspot task handling');
 }
 const page = read('../js/pages/estimate.js');

@@ -31,7 +31,7 @@ export function renderLogin(root, api) {
           nameField,
           h('label', { class: 'field' }, h('span', { class: 'lbl' }, 'Email'), h('input', { type: 'email', id: 'auth-email', autocomplete: 'username', required: true })),
           h('label', { class: 'field' }, h('span', { class: 'lbl' }, 'Password'), h('input', { type: 'password', id: 'auth-password', autocomplete: mode === 'signup' ? 'new-password' : 'current-password', required: true, minlength: mode === 'signup' ? '8' : null })),
-          mode === 'signup' ? h('p', { class: 'fine' }, PASSWORD_HINT) : h('p', { class: 'fine' }, 'New passwords need 8 characters, a number, and a symbol.'),
+          h('p', { class: 'fine' }, PASSWORD_HINT),
           h('button', { type: 'submit', class: 'btn primary xl', id: 'btn-auth' }, mode === 'signup' ? 'Create account' : 'Sign in')),
         h('button', { type: 'button', class: 'link', id: 'btn-auth-mode', onclick: () => { mode = mode === 'signup' ? 'signin' : 'signup'; draw(''); } }, mode === 'signup' ? 'Have an account? Sign in' : 'New rep? Create account'))));
   };

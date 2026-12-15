@@ -655,8 +655,8 @@ export async function markPresented(e, opts = {}) {
 }
 
 export async function markLost(e) {
-  if (e.status !== 'presented') {
-    toast('Only a presented estimate can be marked lost.');
+  if (e.status !== 'presented' && e.status !== 'signed') {
+    toast('Only a shown or signed estimate can be marked no.');
     return { ok: false };
   }
   ensureRemote(e);
@@ -671,18 +671,19 @@ export async function markLost(e) {
 }
 
 export async function markWon(e) {
-  if (e.status !== 'presented') {
-    toast('Only a presented estimate can be marked won.');
+  if (e.status !== 'signed') {
+    toast('Sign the agreement before marking the deposit paid.');
     return { ok: false };
   }
   ensureRemote(e);
   e.status = 'won';
   e.wonAt = new Date().toISOString();
+  e.depositPaidAt = e.wonAt;
   estimates.save(e);
   addOps(e.remoteId, ['won']);
   const hub = await flushFocused(e.remoteId);
-  if (hub?.ok) toast('Marked won. HubSpot deal moved to Closed Won.');
-  else toast('Marked won and saved. HubSpot sync is not available yet.');
+  if (hub?.ok) toast('Deposit paid. HubSpot deal moved to Closed Won.');
+  else toast('Deposit paid and saved. HubSpot sync is not available yet.');
   return hub || { ok: false, skipped: true };
 }
 
@@ -777,11 +778,12 @@ export async function completeFollowUp(id) {
   return { ok: true, data };
 }
 
-export async function snoozeFollowUp(id) {
+export async function snoozeFollowUp(id, days = 1) {
   if (browserOffline()) return { ok: false, error: OFFLINE_MESSAGE };
   const sb = await getSupabase();
   if (!sb) return { ok: false, error: 'Sign in to snooze a follow-up.' };
-  const { data, error } = await sb.functions.invoke('hubspot-sync', { body: { action: 'snooze-followup', followUpId: id } });
+  const span = Number(days) === 3 ? 3 : 1;
+  const { data, error } = await sb.functions.invoke('hubspot-sync', { body: { action: 'snooze-followup', followUpId: id, days: span } });
   if (error || !data?.ok) return { ok: false, error: plainLoadError(data?.error || error?.message || 'The follow-up was not snoozed.') };
   return { ok: true, data };
 }
@@ -1195,11 +1197,26 @@ export function mountAccount(el) {
   if (!el) return;
   if (!me) { el.replaceChildren(); return; }
   const who = profile?.full_name || profile?.email || 'Signed in';
+  const pop = h('div', { class: 'account-pop', id: 'account-pop', hidden: true },
+    h('p', { class: 'fine', id: 'account-pop-name' }, who),
+    h('button', { type: 'button', class: 'btn sm', id: 'btn-signout-menu', onclick: () => signOut() }, 'Sign out'));
   el.replaceChildren(
     h('span', { class: 'syncdot', id: 'sync-state' }),
     h('span', { class: 'sync-word', id: 'sync-word' }, 'Saved'),
-    h('span', { class: 'who' }, who),
-    h('button', { type: 'button', class: 'btn sm', id: 'btn-signout', onclick: () => signOut() }, 'Sign out'));
+    h('span', { class: 'who account-full' }, who),
+    h('button', { type: 'button', class: 'btn sm account-full', id: 'btn-signout', onclick: () => signOut() }, 'Sign out'),
+    h('button', {
+      type: 'button',
+      class: 'btn sm',
+      id: 'account-menu',
+      'aria-expanded': 'false',
+      'aria-label': 'Account menu',
+      onclick: () => {
+        pop.hidden = !pop.hidden;
+        document.getElementById('account-menu')?.setAttribute('aria-expanded', pop.hidden ? 'false' : 'true');
+      },
+    }, 'Account'),
+    pop);
   setSyncState(browserOffline() ? 'off' : 'ok');
   paintConnection();
 }

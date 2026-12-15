@@ -2,7 +2,7 @@ import { h, fmt, data, settings, saveSettings, brandById, typeName, colorName, i
 import { migratePrehungEstimate } from '../prehung.js';
 import { mountSignature } from '../sign.js';
 import { makeContractPdf, makeEstimatePdf, moneyWords, contractPay } from '../pdf.js';
-import { recordSigned } from '../cloud.js';
+import { recordSigned, markWon } from '../cloud.js';
 import { compactWindowList } from './estimate.js';
 import { icon } from '../icons.js';
 
@@ -181,6 +181,8 @@ export function render(root) {
     h('p', { class: 'fine' }, 'Purchaser 1 signs page 1 and page 2. Purchaser 2 is optional. Email uses the share sheet on iPhone and iPad so Mail can attach both PDFs. The customer address is copied for you to paste.'),
     stale,
     h('button', { type: 'button', class: 'btn primary xl', id: 'btn-send', onclick: () => send(e, c, a) }, 'Email contract and estimate'),
+    e.status === 'signed' ? h('button', { type: 'button', class: 'btn primary xl', id: 'btn-deposit', onclick: () => markWon(e) }, 'Deposit paid') : null,
+    e.status === 'won' ? h('p', { class: 'fine', id: 'deposit-paid-note' }, 'Deposit paid. This counts as a sale.') : null,
     fallback,
     h('a', { class: 'btn', href: '#/estimate', id: 'btn-back-est' }, icon('arrow'), 'Back to estimate'));
 

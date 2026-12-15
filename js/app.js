@@ -38,7 +38,7 @@ const ROUTES = [
   ['doors', 'Doors', 'door', (r) => prehung.render(r)],
   ['brochures', 'Brochures', 'brochures', (r) => brochures.render(r)],
   ['estimate', 'Estimate', 'estimate', (r, sub) => (sub === 'print' ? estimate.renderPrint(r) : sub === 'present' ? estimate.renderPresent(r) : sub === 'contract' ? contract.render(r) : estimate.render(r))],
-  ['saved', 'Mine', 'folder', (r, sub, extra) => (sub === 'sales' ? sales.renderRep(r, extra) : sub === 'leads' ? (extra ? leads.renderDetail(r, extra) : leads.renderRep(r)) : sub === 'followups' ? followups.render(r) : estimate.renderList(r))],
+  ['saved', 'Mine', 'folder', (r, sub, extra) => (sub === 'sales' ? sales.renderRep(r, extra) : sub === 'leads' ? (extra ? leads.renderDetail(r, extra) : leads.renderRep(r)) : sub === 'active' ? leads.renderActive(r) : sub === 'followups' ? followups.render(r) : estimate.renderList(r))],
   ['more', 'More', 'grid', (r) => more.render(r)],
   ['leads', 'Leads', 'followups', (r) => leads.renderAdmin(r)],
   ['followups', 'Follow-ups', 'followups', (r) => followups.render(r)],
@@ -82,15 +82,10 @@ function paintNav(active) {
       link.setAttribute('aria-label', `More, ${followups.dueCount()} follow-ups due`);
     }
     if (id === 'saved') {
-      const leadsN = leads.uncalledCount();
-      const dueN = followups.dueCount();
-      const mineN = mineAttentionTotal(leadsN, dueN);
-      if (mineN > 0) {
-        link.append(h('span', { class: 'nav-badge' + (leads.uncalledOverdueCount() > 0 ? ' late' : ''), id: 'lead-badge' }, String(mineN)));
-        const parts = [];
-        if (leadsN) parts.push(`${leadsN} new lead${leadsN === 1 ? '' : 's'}`);
-        if (dueN) parts.push(`${dueN} follow-up${dueN === 1 ? '' : 's'} due`);
-        link.setAttribute('aria-label', `Mine, ${parts.join(', ')}`);
+      const leadsN = mineAttentionTotal(leads.uncalledCount());
+      if (leadsN > 0) {
+        link.append(h('span', { class: 'nav-badge' + (leads.uncalledOverdueCount() > 0 ? ' late' : ''), id: 'lead-badge' }, String(leadsN)));
+        link.setAttribute('aria-label', `Mine, ${leadsN} new lead${leadsN === 1 ? '' : 's'}`);
       }
     }
     return link;

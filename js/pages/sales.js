@@ -36,18 +36,22 @@ export function followHelp(help, actions = {}) {
     }
     rows.forEach((row) => {
       const phone = row.phone || row.customerPhone || '';
+      const actionsRow = h('div', { class: 'row gap wrap' },
+        phone ? h('a', { class: 'btn sm', id: 'help-call-' + row.id, href: 'tel:' + String(phone).replace(/[^\d+]/g, '') }, 'Call') : null,
+        row.kind === 'followup' ? h('button', { type: 'button', class: 'btn sm primary', id: 'help-done-' + row.id, onclick: () => actions.onDone?.(row) }, 'Mark done') : null,
+        row.kind === 'followup' ? h('button', { type: 'button', class: 'btn sm', id: 'help-snooze-1-' + row.id, onclick: () => actions.onSnooze?.(row, 1) }, 'Snooze 1 day') : null,
+        row.kind === 'followup' ? h('button', { type: 'button', class: 'btn sm', id: 'help-snooze-3-' + row.id, onclick: () => actions.onSnooze?.(row, 3) }, 'Snooze 3 days') : null,
+        row.estimateId ? h('button', { type: 'button', class: 'btn sm', id: 'help-open-' + row.id, onclick: () => actions.onOpen?.(row) }, 'Open estimate') : null,
+        h('button', { type: 'button', class: 'btn sm', id: 'help-note-' + row.id, onclick: () => actions.onNote?.(row) }, 'Log note'));
+      const note = h('textarea', { id: 'help-note-text-' + row.id, rows: '2', placeholder: 'Note for HubSpot' });
       section.append(h('div', { class: 'card sales-box', id: 'help-' + (row.id || row.hubspot_id) },
         h('div', { class: 'row between wrap gap' },
           h('div', {},
             h('b', {}, nameOf(row)),
             h('div', { class: 'fine' }, row.when || row.phone || '')),
           h('b', {}, row.total != null ? fmt(Number(row.total) || 0) : '')),
-        h('div', { class: 'row gap wrap' },
-          phone ? h('a', { class: 'btn sm', id: 'help-call-' + row.id, href: 'tel:' + String(phone).replace(/[^\d+]/g, '') }, 'Call') : null,
-          row.kind === 'followup' ? h('button', { type: 'button', class: 'btn sm primary', id: 'help-done-' + row.id, onclick: () => actions.onDone?.(row) }, 'Mark done') : null,
-          row.kind === 'followup' ? h('button', { type: 'button', class: 'btn sm', id: 'help-snooze-' + row.id, onclick: () => actions.onSnooze?.(row) }, 'Snooze 2 business days') : null,
-          row.estimateId ? h('button', { type: 'button', class: 'btn sm', id: 'help-open-' + row.id, onclick: () => actions.onOpen?.(row) }, 'Open estimate') : null,
-          h('button', { type: 'button', class: 'btn sm', id: 'help-note-' + row.id, onclick: () => actions.onNote?.(row) }, 'Log note'))));
+        actionsRow,
+        note));
     });
   }
   return section;
@@ -72,13 +76,13 @@ export function dashboardView(model, actions = {}) {
     card('Appointments set', String(m.appointmentsSet)),
     card('Appointments held', String(m.appointmentsHeld)),
     card('Estimates presented', String(m.presented)),
-    card('Won', `${m.wonCount} · ${fmt(m.wonDollars)}`),
-    card('Lost', `${m.lostCount} · ${fmt(m.lostDollars)}`),
+    card('Deposits paid', `${m.wonCount} · ${fmt(m.wonDollars)}`),
+    card('No', `${m.lostCount} · ${fmt(m.lostDollars)}`),
     card('Close rate', formatCloseRate(m.closeRate)),
     card('Open pipeline (current)', fmt(m.pipeline), 'Not limited to this month'),
     card('Invalid', String(m.invalidCount || 0), 'Not in close rate', 'invalid-count')));
-  page.append(outcomeCard('sales-won', 'Won', m.won, 'won', 'No wins this month.'));
-  page.append(outcomeCard('sales-lost', 'Lost', m.lost, 'lost', 'No losses this month.'));
+  page.append(outcomeCard('sales-won', 'Deposits paid', m.won, 'won', 'No deposits this month.'));
+  page.append(outcomeCard('sales-lost', 'No', m.lost, 'lost', 'No losses this month.'));
   page.append(followHelp(model.help || {}, actions));
   return page;
 }
@@ -128,9 +132,9 @@ const METRICS = [
   ['appointmentsSet', 'Appointments set', (m) => String(m.appointmentsSet)],
   ['appointmentsHeld', 'Appointments held', (m) => String(m.appointmentsHeld)],
   ['presented', 'Estimates presented', (m) => String(m.presented)],
-  ['wonCount', 'Won', (m) => String(m.wonCount)],
-  ['wonDollars', 'Won $', (m) => fmt(m.wonDollars)],
-  ['lostCount', 'Lost', (m) => String(m.lostCount)],
+  ['wonCount', 'Deposits paid', (m) => String(m.wonCount)],
+  ['wonDollars', 'Deposits $', (m) => fmt(m.wonDollars)],
+  ['lostCount', 'No', (m) => String(m.lostCount)],
   ['lostDollars', 'Lost $', (m) => fmt(m.lostDollars)],
   ['closeRate', 'Close rate', (m) => formatCloseRate(m.closeRate)],
   ['pipeline', 'Open pipeline (current)', (m) => fmt(m.pipeline)],
@@ -163,12 +167,12 @@ export function adminDashboardView({ month, reps, atCurrent, invalidTotal }, act
   page.append(h('div', { class: 'card scroll sales-table-wrap' }, table));
   page.append(h('div', { class: 'rep-cards', id: 'rep-cards' }, ...reps.map((rep) => h('div', { class: 'card', id: 'rep-card-' + rep.id },
     h('b', {}, rep.name),
-    h('div', { class: 'line' }, h('span', {}, 'Won'), h('b', {}, `${rep.metrics.wonCount} · ${fmt(rep.metrics.wonDollars)}`)),
-    h('div', { class: 'line' }, h('span', {}, 'Lost'), h('b', {}, `${rep.metrics.lostCount} · ${fmt(rep.metrics.lostDollars)}`)),
+    h('div', { class: 'line' }, h('span', {}, 'Deposits paid'), h('b', {}, `${rep.metrics.wonCount} · ${fmt(rep.metrics.wonDollars)}`)),
+    h('div', { class: 'line' }, h('span', {}, 'No'), h('b', {}, `${rep.metrics.lostCount} · ${fmt(rep.metrics.lostDollars)}`)),
     h('div', { class: 'line' }, h('span', {}, 'Close rate'), h('b', {}, formatCloseRate(rep.metrics.closeRate))),
     h('div', { class: 'line' }, h('span', {}, 'Open pipeline'), h('b', {}, fmt(rep.metrics.pipeline))),
     h('div', { class: 'line', id: 'rep-invalid-' + rep.id }, h('span', {}, 'Invalid'), h('b', {}, String(rep.metrics.invalidCount || 0)))))));
-  page.append(h('p', { class: 'fine' }, 'Open pipeline is the current total of presented estimates, not this month. Arrows compare the selected month with the month before it. Invalid is the current count and is not in the close rate. The team total includes unassigned invalid leads.'));
+  page.append(h('p', { class: 'fine' }, 'Close rate is deposits paid divided by deposits paid plus no. A signed agreement without a deposit is not a sale. Open pipeline is jobs still waiting, not this month. Invalid is not in the close rate.'));
   return page;
 }
 
@@ -299,11 +303,11 @@ export async function renderRep(root, monthToken) {
       renderRep(root, monthKey(month));
     },
     onDone: async (row) => { const res = await completeFollowUp(row.id); toast(res.ok ? 'Follow-up marked done.' : (res.error || 'Not completed.')); if (res.ok) renderRep(root, monthKey(month)); },
-    onSnooze: async (row) => { const res = await snoozeFollowUp(row.id); toast(res.ok ? 'Snoozed 2 business days.' : (res.error || 'Not snoozed.')); if (res.ok) renderRep(root, monthKey(month)); },
+    onSnooze: async (row, days) => { const span = Number(days) === 3 ? 3 : 1; const res = await snoozeFollowUp(row.id, span); toast(res.ok ? `Snoozed ${span} business day${span === 1 ? '' : 's'}.` : (res.error || 'Not snoozed.')); if (res.ok) renderRep(root, monthKey(month)); },
     onOpen: (row) => { const local = estimates.list().find((e) => e.remoteId === row.estimateId || e.id === row.estimateId); if (local) { estimates.open(local.id); location.hash = '#/estimate'; } else toast('Open My estimates and refresh so this job downloads.'); },
     onNote: async (row) => {
-      const note = window.prompt('Note for HubSpot');
-      if (!note) return;
+      const note = document.getElementById('help-note-text-' + row.id)?.value || '';
+      if (!String(note).trim()) { toast('Type a note first.'); return; }
       const res = await logHubspotNote(row.estimateId ? { estimateId: row.estimateId, note } : { hubspotObject: row.hubspotObject, hubspotId: row.hubspotId, note });
       toast(res.ok ? 'Note logged.' : (res.error || 'Note was not saved.'));
     },

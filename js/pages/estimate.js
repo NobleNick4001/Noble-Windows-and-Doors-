@@ -31,10 +31,10 @@ window.addEventListener('nwd-delete-failed', (ev) => {
 });
 const fdate = (t) => new Date(t).toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' });
 function statusLabel(status) {
-  if (status === 'signed') return 'Signed';
+  if (status === 'signed') return 'Signed, deposit due';
   if (status === 'presented') return 'Shown';
-  if (status === 'lost') return 'Lost';
-  if (status === 'won') return 'Won';
+  if (status === 'lost') return 'No';
+  if (status === 'won') return 'Deposit paid';
   return 'Draft';
 }
 async function confirmWon(e, rerender) {
@@ -356,8 +356,8 @@ export function render(root) {
   wrap.append(h('div', { class: 'row wrap gap' },
     h('button', { class: 'btn', onclick: () => { estimates.startNew(); rerender(); } }, icon('plus'), 'New'),
     h('button', { class: 'btn', onclick: () => { if (!e.lines.length && !e.customer.name && !(e.overlays || []).length) return toast('Nothing to duplicate yet'); save(); estimates.duplicate(e.id); toast('Duplicated'); rerender(); } }, 'Duplicate'),
-    e.status === 'presented' ? h('button', { type: 'button', class: 'btn primary', id: 'btn-won', disabled: wonUi.busy ? true : null, onclick: () => { wonUi.confirm = true; rerender(); } }, 'Won') : null,
-    e.status === 'presented' ? h('button', { type: 'button', class: 'btn danger', id: 'btn-lost', disabled: lostUi.busy ? true : null, onclick: () => { lostUi.confirm = true; rerender(); } }, 'Lost') : null,
+    e.status === 'signed' ? h('button', { type: 'button', class: 'btn primary', id: 'btn-deposit', disabled: wonUi.busy ? true : null, onclick: () => { wonUi.confirm = true; rerender(); } }, 'Deposit paid') : null,
+    (e.status === 'presented' || e.status === 'signed') ? h('button', { type: 'button', class: 'btn danger', id: 'btn-lost', disabled: lostUi.busy ? true : null, onclick: () => { lostUi.confirm = true; rerender(); } }, 'No') : null,
     (e.status === 'won' || e.status === 'lost') && isAdmin() ? h('button', { type: 'button', class: 'btn', id: 'btn-reopen', onclick: () => reopenEstimate(e) }, 'Reopen') : null,
     canDelete(e, userId()) ? h('button', { type: 'button', class: 'btn danger', id: 'btn-delete', onclick: () => { deleteNotice = ''; deleteUi.forId = e.id; deleteUi.confirm = true; rerender(); } }, 'Delete') : null,
     h('a', { class: 'btn', id: 'btn-contract', href: '#/estimate/contract' }, 'Agreement'),
@@ -565,7 +565,7 @@ export function render(root) {
   wrap.append(overlayCard(e, save, rerender));
   wrap.append(h('div', { class: 'card' }, h('label', { class: 'field' }, h('span', { class: 'lbl' }, 'Notes (shown on estimate)'), h('textarea', { rows: 3, id: 'e-notes', oninput: (ev) => { e.notes = ev.target.value; save(); } }, e.notes)),
     h('label', { class: 'field' }, h('span', { class: 'lbl' }, 'Estimate valid for (days)'), h('input', { type: 'text', inputmode: 'numeric', value: e.validDays, oninput: (ev) => { e.validDays = parseInt(ev.target.value) || 30; save(); } }))));
-  if (lostUi.confirm && e.status === 'presented') {
+  if (lostUi.confirm && (e.status === 'presented' || e.status === 'signed')) {
     wrap.append(lostConfirm({
       customer: e.customer?.name,
       total: totals(e).total,
@@ -574,7 +574,7 @@ export function render(root) {
       onConfirm: () => confirmLost(e, rerender),
     }));
   }
-  if (wonUi.confirm && e.status === 'presented') {
+  if (wonUi.confirm && e.status === 'signed') {
     wrap.append(wonConfirm({
       customer: e.customer?.name,
       total: totals(e).total,
@@ -766,12 +766,12 @@ export function renderList(root, sub) {
         h('button', { class: 'btn primary', onclick: () => { estimates.open(x.id); location.hash = '#/estimate'; } }, 'Open'),
         digits ? h('a', { class: 'btn', href: 'tel:' + digits }, 'Call') : null,
         h('button', { class: 'btn sm', onclick: () => { estimates.duplicate(x.id); location.hash = '#/estimate'; } }, 'Duplicate'),
-        x.status === 'presented' && mine ? h('button', { type: 'button', class: 'btn sm primary', id: 'btn-won-' + x.id, onclick: () => { wonUi.forId = x.id; wonUi.confirm = true; renderList(root); } }, 'Won') : null,
-        x.status === 'presented' && mine ? h('button', { type: 'button', class: 'btn sm danger', id: 'btn-lost-' + x.id, onclick: () => { lostUi.forId = x.id; lostUi.confirm = true; renderList(root); } }, 'Lost') : null,
+        x.status === 'signed' && mine ? h('button', { type: 'button', class: 'btn sm primary', id: 'btn-deposit-' + x.id, onclick: () => { wonUi.forId = x.id; wonUi.confirm = true; renderList(root); } }, 'Deposit paid') : null,
+        (x.status === 'presented' || x.status === 'signed') && mine ? h('button', { type: 'button', class: 'btn sm danger', id: 'btn-lost-' + x.id, onclick: () => { lostUi.forId = x.id; lostUi.confirm = true; renderList(root); } }, 'No') : null,
         canDelete(x, uid) ? h('button', { type: 'button', class: 'btn sm danger', id: 'btn-delete-' + x.id, onclick: () => { deleteNotice = ''; deleteUi.forId = x.id; deleteUi.confirm = true; renderList(root); } }, 'Delete') : null)));
   });
   if (lostUi.confirm) {
-    const target = all.find((x) => x.id === lostUi.forId && x.status === 'presented');
+    const target = all.find((x) => x.id === lostUi.forId && (x.status === 'presented' || x.status === 'signed'));
     if (target) {
       wrap.append(lostConfirm({
         customer: target.customer?.name,
@@ -783,7 +783,7 @@ export function renderList(root, sub) {
     }
   }
   if (wonUi.confirm) {
-    const target = all.find((x) => x.id === wonUi.forId && x.status === 'presented');
+    const target = all.find((x) => x.id === wonUi.forId && x.status === 'signed');
     if (target) {
       wrap.append(wonConfirm({
         customer: target.customer?.name,

@@ -116,9 +116,13 @@ export function followUpCards(list, { now = new Date(), busyId = '', onDone, onS
           disabled: busy ? true : null, onclick: () => onDone?.(row),
         }, busy ? 'Saving…' : 'Done'),
         h('button', {
-          type: 'button', class: 'btn', id: 'followup-snooze-' + row.id,
-          disabled: busy ? true : null, onclick: () => onSnooze?.(row),
-        }, 'Snooze 2 days'))));
+          type: 'button', class: 'btn', id: 'followup-snooze-1-' + row.id,
+          disabled: busy ? true : null, onclick: () => onSnooze?.(row, 1),
+        }, 'Snooze 1 day'),
+        h('button', {
+          type: 'button', class: 'btn', id: 'followup-snooze-3-' + row.id,
+          disabled: busy ? true : null, onclick: () => onSnooze?.(row, 3),
+        }, 'Snooze 3 days'))));
   });
   return box;
 }
@@ -136,7 +140,7 @@ export function followUpsPage({ rows: list, refreshing = false, message = '', st
         'aria-busy': refreshing ? 'true' : 'false',
         onclick: onRefresh,
       }, refreshing ? 'Refreshing…' : 'Refresh')),
-    h('p', { class: 'fine' }, 'Open follow-ups for your jobs. The orange badge counts what is due today or overdue.'),
+    h('p', { class: 'fine', id: 'followup-schedule' }, 'The first follow-up is the next business day after the estimate is shown. Then every 3 business days, until the deposit is paid or the customer says no. Snooze is 1 or 3 business days.'),
     message ? h('p', { class: 'warn', id: 'followups-error' }, message) : null,
     !message && statusLine ? h('p', { class: 'fine', id: 'followups-status' }, statusLine) : null,
     message ? null : followUpCards(list, { now, busyId, onDone, onSnooze, onOpen }));
@@ -172,7 +176,7 @@ export async function render(root) {
         draw();
       },
       onDone,
-      onSnooze,
+      onSnooze: (row, days) => onSnooze({ ...row, snoozeDays: days }),
       onOpen: openRow,
     }));
   };
@@ -204,7 +208,7 @@ export async function render(root) {
   async function onSnooze(row) {
     busyId = row.id;
     draw();
-    const res = await snoozeFollowUp(row.id);
+    const res = await snoozeFollowUp(row.id, row.snoozeDays || 1);
     busyId = '';
     if (!res.ok) {
       message = res.error || 'The follow-up was not snoozed.';
@@ -212,7 +216,7 @@ export async function render(root) {
       draw();
       return;
     }
-    statusLine = nameOf(row) + ' snoozed 2 days';
+    statusLine = nameOf(row) + ' snoozed ' + (row.snoozeDays === 3 ? '3 business days' : '1 business day');
     message = '';
     await refresh();
     draw();

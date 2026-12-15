@@ -20,6 +20,7 @@ export function mineTabs(active) {
   return h('div', { class: 'tabs seg mine', id: 'mine-tabs' },
     tab('estimates', '#/saved', 'Estimates', 0, false),
     tab('leads', '#/saved/leads', 'New Leads', leadsN, attention('leadsLate') > 0),
+    tab('active', '#/saved/active', 'Active', 0, false),
     tab('followups', '#/saved/followups', 'Follow-ups', followN, attention('followupsLate') > 0),
     tab('sales', '#/saved/sales', 'Sales', 0, false));
 }
