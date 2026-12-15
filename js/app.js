@@ -1,4 +1,4 @@
-import { $, h, loadData, estimates, repriceDraftLines } from './core.js';
+import { $, h, loadData, estimates, repriceDraftLines, dismissToast } from './core.js';
 import { icon, svg } from './icons.js';
 import { startAuth, isAdmin, mountAccount, signIn, signUp, consumeAuthMessage, paintConnection, applyOwnMargin } from './cloud.js';
 import { renderLogin } from './pages/auth.js';
@@ -112,6 +112,7 @@ function route() {
   obscure.stop();
   stopFrameTypes();
   document.body.dataset.route = r[0] + (sub ? '-' + sub : '');
+  if (r[0] !== 'estimate') dismissToast();
   paintNav(MORE_ROUTES.has(r[0]) ? 'more' : r[0]);
   ensureOfflineBar();
   paintConnection();

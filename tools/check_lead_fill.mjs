@@ -78,6 +78,8 @@ const page = read('../js/pages/estimate.js');
 const leadsPage = read('../js/pages/leads.js');
 const sw = read('../sw.js');
 has(page, 'Pick from my leads', 'the customer form offers the lead picker');
+has(page, "placeholder: 'Name, phone or city'", 'the lead search uses the same kind of input as the name fields');
+has(page, "type: 'text', id: 'lead-pick-search'", 'the lead search is a text field, not an unstyled search box');
 has(page, 'linkLeadEstimate', 'choosing a lead uses the existing link');
 has(leadsPage, 'Start estimate', 'a lead card can start the estimate');
 has(sw, "const CACHE = 'nwd-sales-v97-lead-autofill'", 'service worker cache was bumped');

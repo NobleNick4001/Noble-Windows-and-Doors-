@@ -322,7 +322,7 @@ function leadPickList(e, rerender) {
   const box = h('div', { class: 'lead-pick', id: 'lead-pick' },
     h('label', { class: 'field' }, h('span', { class: 'lbl' }, 'Search leads'),
       h('input', {
-        type: 'search', id: 'lead-pick-search', value: pickUi.query, placeholder: 'Name, phone, or city', autocomplete: 'off',
+        type: 'text', id: 'lead-pick-search', value: pickUi.query, placeholder: 'Name, phone or city', autocomplete: 'off',
         oninput: (ev) => { pickUi.query = ev.target.value; rerender(); },
       })));
   if (pickUi.loading) {
