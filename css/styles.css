@@ -532,4 +532,6 @@ button.more-box:disabled{opacity:.55;cursor:not-allowed}
   #account .account-full{display:none}
   #account-menu{display:inline-flex;min-height:44px}
 }
-.lead-note textarea{width:100%;min-height:72px;border:1.5px solid #b7cfe2;border-radius:12px;padding:.55rem .7rem;font:inherit;background:#fff;color:var(--ink)}
+.lead-note textarea,.log-panel textarea{width:100%;min-height:72px;border:1.5px solid #b7cfe2;border-radius:12px;padding:.55rem .7rem;font:inherit;background:#fff;color:var(--ink)}
+.log-panel{margin-top:.75rem;display:flex;flex-direction:column;gap:.35rem}
+.fu-actions{grid-template-columns:1fr 1fr}

@@ -767,6 +767,24 @@ export async function loadFollowUps() {
   return { rows: (data || []).filter((row) => row.estimates && !row.estimates.deleted_at) };
 }
 
+export async function logFollowUp({ followUpId, estimateId, type, outcome, note }) {
+  if (browserOffline()) return { ok: false, error: OFFLINE_MESSAGE };
+  const sb = await getSupabase();
+  if (!sb) return { ok: false, error: 'Sign in to log a follow-up.' };
+  const { data, error } = await sb.functions.invoke('hubspot-sync', {
+    body: {
+      action: 'log-followup',
+      followUpId: followUpId || '',
+      estimateId: estimateId || '',
+      type,
+      outcome,
+      note: note || '',
+    },
+  });
+  if (error || !data?.ok) return { ok: false, error: plainLoadError(data?.error || error?.message || 'The follow-up was not logged.') };
+  return { ok: true, data };
+}
+
 export async function completeFollowUp(id) {
   if (browserOffline()) return { ok: false, error: OFFLINE_MESSAGE };
   const sb = await getSupabase();

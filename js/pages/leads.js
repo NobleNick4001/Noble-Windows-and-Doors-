@@ -7,6 +7,7 @@ import {
   markLeadLost, dismissLead, leadAction, markWon, markLost, logHubspotNote,
 } from '../cloud.js';
 import { sourceLabel, stageLabel, repBlockReason, isNewLead, isActiveLead, isBoardLead, lastTouch } from '../lead-labels.js';
+import { logFollowUpPanel, submitLogFollowUp } from '../log-followup.js';
 import { assignmentText, overdueText } from '../../supabase/functions/_shared/quo.js';
 import { leadCallPlan } from '../../supabase/functions/_shared/lead-clock.js';
 import { INVALID_LEAD_REASONS } from '../../supabase/functions/_shared/lead-invalid.js';
@@ -357,7 +358,7 @@ export function adminLeadsPage({ rows: list, reps: people, repId, now = new Date
   return page;
 }
 
-export function leadDetailPage({ lead, now = new Date(), onBack, onCalled, onSaveAppointment, onPresented, onWon, onLost, onSaveNote }) {
+export function leadDetailPage({ lead, now = new Date(), onBack, onCalled, onSaveAppointment, onPresented, onWon, onLost, onSaveNote, logging = false, onLog, onSaveLog, onCancelLog }) {
   const backTo = lead && isActiveLead(lead) ? 'active' : 'leads';
   const page = h('div', { class: 'page', id: 'lead-detail' }, mineTabs(backTo));
   page.append(h('div', {}, h('button', { type: 'button', class: 'btn', id: 'lead-back', onclick: onBack }, backTo === 'active' ? 'Back to Active' : 'Back to New Leads')));
@@ -400,6 +401,8 @@ export function leadDetailPage({ lead, now = new Date(), onBack, onCalled, onSav
       h('a', { class: 'btn' + (current === 'follow_up' ? ' on' : ''), id: 'stage-follow_up', href: '#/saved/followups' }, 'Follow-up'),
       stageBtn('won', 'Deposit paid', onWon),
       stageBtn('lost', 'No', onLost, ' danger')),
+    h('button', { type: 'button', class: 'btn', id: 'lead-log', onclick: () => onLog?.() }, 'Log follow-up'),
+    logging ? logFollowUpPanel({ idPrefix: 'lead', onSave: onSaveLog, onCancel: onCancelLog }) : null,
     h('h3', { style: 'margin-top:.7rem' }, 'Set appointment'),
     h('div', { class: 'when' },
       h('label', { class: 'fine' }, 'Date', h('input', { type: 'date', id: 'appt-date' })),
@@ -517,6 +520,7 @@ export async function renderActive(root) {
 
 export async function renderDetail(root, id) {
   const gen = viewGen;
+  let logging = false;
   const draw = () => {
     if (gen !== viewGen) return;
     const lead = rows.find((row) => row.id === id && (isAdmin() || row.owner_id === userId()));
@@ -543,6 +547,23 @@ export async function renderDetail(root, id) {
       onPresented: () => openEstimate(lead),
       onWon: () => outcome(lead, 'won'),
       onLost: () => outcome(lead, 'lost'),
+      logging,
+      onLog: () => { logging = !logging; draw(); },
+      onCancelLog: () => { logging = false; draw(); },
+      onSaveLog: async (fields) => {
+        const res = await submitLogFollowUp({
+          estimateId: lead?.estimate_id || '',
+          leadId: id,
+          type: fields.type,
+          outcome: fields.outcome,
+          note: fields.note,
+        });
+        if (!res.ok) { toast(res.error || 'The follow-up was not logged.'); return; }
+        logging = false;
+        toast(fields.outcome === 'Still deciding' ? 'Logged. Next follow-up is in 3 business days.' : 'Follow-up logged.');
+        await refresh();
+        draw();
+      },
       onSaveNote: async (_row, text) => {
         const res = await logHubspotNote({ leadId: id, note: text });
         if (!res.ok) { toast(res.error || 'The note was not saved.'); return; }

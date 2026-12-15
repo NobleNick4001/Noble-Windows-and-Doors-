@@ -6,7 +6,7 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import {
   customerQuery, normEmail, parseName, phoneFormats, rankCandidates, resolveContactChoice, pickDeal,
 } from './match.js';
-import { firstFollowUpDue, followUpTitle, matchOwner, nextFollowUpAfterDone, presentedFollowUpNote, resolveTaskOwner, shouldCreateFollowUp } from './followup.js';
+import { firstFollowUpDue, followUpTitle, LOG_FOLLOW_UP_OUTCOMES, LOG_FOLLOW_UP_TYPES, logFollowUpPlan, loggedFollowUpNote, matchOwner, nextFollowUpAfterDone, presentedFollowUpNote, resolveTaskOwner, shouldCreateFollowUp } from './followup.js';
 import { hubspotBodyAllowed, lostDealNote, snoozeDue } from '../_shared/assistant.js';
 import { pullHubspot } from './pull.js';
 import { backfillPresentedFollowUps } from './backfill-followups.js';
@@ -405,6 +405,108 @@ async function completeFollowUp(admin: any, token: string, user: any, profile: a
   return json(200, { ok: true, status: 'done', completed_at: completedAt, next_due: nextDue });
 }
 
+async function finishOpenFollowUp(admin: any, token: string, user: any, row: any, note: string, completedAt: string) {
+  const audit = { admin, actorId: user.id, estimateId: row.estimate_id, followUpId: row.id };
+  if (row.hubspot_task_id) {
+    try {
+      await loggedWrite(admin, token, `/crm/v3/objects/tasks/${row.hubspot_task_id}`, {
+        method: 'PATCH',
+        body: JSON.stringify({ properties: { hs_task_status: 'COMPLETED' } }),
+      }, { ...audit, action: 'task.complete', hubspotObject: 'task', hubspotId: String(row.hubspot_task_id) });
+    } catch (err) {
+      return { ok: false, error: err instanceof Error ? err.message : 'HubSpot task was not completed' };
+    }
+  }
+  const { error } = await admin.from('follow_ups').update({ status: 'done', completed_at: completedAt, note }).eq('id', row.id);
+  if (error) return { ok: false, error: error.message };
+  return { ok: true };
+}
+
+async function scheduleNextFollowUp(admin: any, token: string, user: any, estimate: any, due: string, note: string) {
+  const owner = await taskOwnerFor(token, admin, estimate.owner_id);
+  const audit = { admin, actorId: user.id, estimateId: estimate.id };
+  let taskId: string | null = null;
+  try {
+    const task = await createFollowUp(token, {
+      contactId: String(estimate.hubspot_contact_id || ''),
+      dealId: String(estimate.hubspot_deal_id || ''),
+      title: followUpTitle(estimate.customer_name, estimate.total_amount),
+      due,
+      ownerId: owner.resolved.ownerId,
+      ownerEmail: owner.email,
+    }, audit);
+    taskId = task.id;
+  } catch {
+    taskId = null;
+  }
+  const { error } = await admin.from('follow_ups').insert({
+    estimate_id: estimate.id,
+    owner_id: estimate.owner_id,
+    hubspot_task_id: taskId,
+    due_at: due,
+    status: 'open',
+    note,
+  });
+  if (error) return { ok: false, error: error.message };
+  return { ok: true, due };
+}
+
+async function logFollowUp(admin: any, token: string, user: any, profile: any, payload: any) {
+  const type = String(payload.type || '');
+  const outcome = String(payload.outcome || '');
+  if (!LOG_FOLLOW_UP_TYPES.includes(type)) return json(400, { ok: false, error: 'Choose how you followed up.' });
+  if (!LOG_FOLLOW_UP_OUTCOMES.includes(outcome)) return json(400, { ok: false, error: 'Choose how it went.' });
+  const at = new Date();
+  const note = loggedFollowUpNote({ type, note: payload.note, at });
+  const followUpId = String(payload.followUpId || '');
+  let estimateId = String(payload.estimateId || '');
+  let openRow: any = null;
+  if (followUpId) {
+    const { data, error } = await admin.from('follow_ups').select('*').eq('id', followUpId).maybeSingle();
+    if (error) return json(500, { ok: false, error: error.message });
+    if (!data) return json(404, { ok: false, error: 'Follow-up not found' });
+    if (data.owner_id !== user.id && profile?.role !== 'admin') return json(403, { ok: false, error: 'Not your follow-up' });
+    if (data.status === 'open') openRow = data;
+    estimateId = estimateId || data.estimate_id;
+  }
+  if (!estimateId) return json(400, { ok: false, error: 'This lead has no estimate yet.' });
+  const { data: estimate, error: estErr } = await admin.from('estimates').select('id, owner_id, status, won_at, lost_at, deleted_at, deposit_paid_at, customer_name, total_amount, hubspot_contact_id, hubspot_deal_id').eq('id', estimateId).maybeSingle();
+  if (estErr) return json(500, { ok: false, error: estErr.message });
+  if (!estimate || estimate.deleted_at) return json(404, { ok: false, error: 'Estimate not found' });
+  if (estimate.owner_id !== user.id && profile?.role !== 'admin') return json(403, { ok: false, error: 'Not your estimate' });
+  if (!openRow) {
+    const { data: existing } = await admin.from('follow_ups').select('*').eq('estimate_id', estimateId).eq('status', 'open').maybeSingle();
+    if (existing) {
+      if (existing.owner_id !== user.id && profile?.role !== 'admin') return json(403, { ok: false, error: 'Not your follow-up' });
+      openRow = existing;
+    }
+  }
+  const plan = logFollowUpPlan({ outcome, hasOpen: !!openRow, estimate, at });
+  if (!plan.ok) return json(400, { ok: false, error: plan.error });
+  const completedAt = at.toISOString();
+  if (openRow && plan.markOpenDone) {
+    const closed = await finishOpenFollowUp(admin, token, user, openRow, note, completedAt);
+    if (!closed.ok) return json(502, { ok: false, error: closed.error });
+  } else if (plan.insertDone) {
+    const { error } = await admin.from('follow_ups').insert({
+      estimate_id: estimate.id,
+      owner_id: estimate.owner_id,
+      due_at: completedAt,
+      status: 'done',
+      completed_at: completedAt,
+      note,
+    });
+    if (error) return json(500, { ok: false, error: error.message });
+  }
+  let nextDue: string | null = null;
+  if (plan.scheduleNext && plan.due) {
+    const next = await scheduleNextFollowUp(admin, token, user, estimate, plan.due, note);
+    if (!next.ok) return json(500, { ok: false, error: next.error });
+    nextDue = plan.due;
+  }
+  return json(200, { ok: true, note, next_due: nextDue, sale: plan.sale, completed_at: completedAt });
+}
+
 async function loseEstimate(admin: any, token: string, user: any, estimate: any) {
   const audit = { admin, actorId: user.id, estimateId: estimate.id };
   let stageLabel: string | null = null;
@@ -649,6 +751,7 @@ Deno.serve(async (req) => {
   try { payload = await req.json(); } catch { return json(400, { ok: false, error: 'Expected JSON' }); }
   const { data: profile } = await admin.from('profiles').select('id, role, email, full_name, hubspot_owner_id').eq('id', user.id).maybeSingle();
   if (payload.action === 'complete-followup') return completeFollowUp(admin, token, user, profile, payload);
+  if (payload.action === 'log-followup') return logFollowUp(admin, token, user, profile, payload);
   if (payload.action === 'snooze-followup') return snoozeFollowUp(admin, token, user, profile, payload);
   if (payload.action === 'log-note') return logNote(admin, token, user, profile, payload);
   if (payload.action === 'push-appointment') return pushAppointment(admin, token, user, profile, payload);

@@ -1,6 +1,6 @@
 // Sales-assistant dates, metrics, and mail. No network.
 import { readFileSync } from 'node:fs';
-import { addBusinessDays, firstFollowUpDue, followUpChain, followUpDue, resolveTaskOwner, shouldCreateFollowUp } from '../supabase/functions/hubspot-sync/followup.js';
+import { addBusinessDays, firstFollowUpDue, followUpChain, followUpDue, logFollowUpPlan, loggedFollowUpNote, repeatFollowUpDue, resolveTaskOwner, shouldCreateFollowUp } from '../supabase/functions/hubspot-sync/followup.js';
 import { sourceLabel } from '../js/lead-labels.js';
 import {
   buildDigestHtml, buildWeeklyHtml, buildWeeklyReport, closeRate, currentMonth, digestPlan, digestSubject,
@@ -37,6 +37,27 @@ eq(sourceLabel('PAID_SOCIAL'), 'Facebook/Instagram ad', 'paid social source');
 eq(sourceLabel('DIRECT_TRAFFIC'), 'Website', 'direct source');
 eq(sourceLabel('REFERRALS'), 'Referral', 'referral source');
 eq(sourceLabel('SOME_NEW_SOURCE'), 'Some New Source', 'unknown sources become title case');
+const loggedAt = new Date('2026-11-16T15:00:00.000Z');
+const logged = logFollowUpPlan({ outcome: 'Still deciding', hasOpen: true, estimate: { status: 'presented' }, at: loggedAt });
+eq(logged.markOpenDone, true, 'logging closes the open follow-up');
+eq(logged.insertDone, false, 'an open follow-up is not recorded twice');
+eq(logged.scheduleNext, true, 'still deciding schedules the next follow-up');
+eq(logged.due, repeatFollowUpDue(loggedAt), 'the next follow-up is 3 business days out');
+eq(logged.due, '2026-11-20T00:00:00.000Z', 'Monday log is due Thursday 5pm Phoenix');
+eq(repeatFollowUpDue(new Date(logged.due)), '2026-11-25T00:00:00.000Z', 'the follow-up after that is another 3 business days');
+eq(logged.sale, null, 'still deciding is not a sale');
+eq(loggedFollowUpNote({ type: 'Call', note: 'Left a message about the slider', at: loggedAt }), 'Last time: Call, Nov 16: Left a message about the slider', 'the next card shows the type, date, and note');
+const phoenixEvening = new Date('2026-12-15T01:52:00.000Z');
+eq(phoenixEvening.toISOString().slice(0, 10), '2026-12-15', 'the UTC date of 6:52 PM Phoenix is the next day');
+eq(loggedFollowUpNote({ type: 'Call', note: 'Left a message about the slider', at: phoenixEvening }), 'Last time: Call, Dec 14: Left a message about the slider', 'a log at 6:52 PM Phoenix shows Dec 14, not the UTC date');
+const depositLog = logFollowUpPlan({ outcome: 'Deposit paid', hasOpen: true, estimate: { status: 'signed' }, at: loggedAt });
+eq(depositLog.scheduleNext, false, 'a deposit does not schedule another follow-up');
+eq(depositLog.sale, 'deposit', 'deposit paid uses the sale flow');
+const noLog = logFollowUpPlan({ outcome: 'Said no', hasOpen: false, estimate: { status: 'presented' }, at: loggedAt });
+eq(noLog.insertDone, true, 'a log with nothing due still counts as done');
+eq(noLog.scheduleNext, false, 'said no does not schedule another follow-up');
+eq(noLog.sale, 'lost', 'said no uses the lost flow');
+eq(logFollowUpPlan({ outcome: 'Still deciding', hasOpen: true, estimate: { status: 'won', won_at: '2026-11-16T00:00:00.000Z' }, at: loggedAt }).scheduleNext, false, 'a paid job does not get another follow-up');
 eq(addBusinessDays(new Date('2026-11-14T15:00:00.000Z'), 1).toISOString().slice(0, 10), '2026-11-16', 'Saturday starts the count on Monday');
 
 const mondayMorning = new Date('2026-11-16T14:00:00.000Z');
@@ -223,7 +244,10 @@ eq(accounts.includes('Mike'), false, 'Accounts does not mention Mike');
 const nav = read('../js/app.js');
 has(nav, 'followup-badge', 'the nav has the follow-up badge');
 const sw = read('../sw.js');
-has(sw, "const CACHE = 'nwd-sales-v94-lead-ux'", 'service worker cache was bumped');
+has(sw, "const CACHE = 'nwd-sales-v95-log-followup'", 'service worker cache was bumped');
+has(read('../js/pages/followups.js'), 'Log follow-up', 'each follow-up card can log one done outside the app');
+has(read('../js/pages/leads.js'), "id: 'lead-log'", 'a lead can log a follow-up when none is due');
+has(read('../supabase/functions/hubspot-sync/index.ts'), "action === 'log-followup'", 'logging a follow-up goes through hubspot-sync');
 has(page, "id: 'btn-deposit'", 'a signed estimate can mark the deposit paid');
 has(sw, 'js/ax650.js', 'AX650 stays precached');
 has(sw, 'js/vendor/supabase-js-2.119.0.mjs', 'vendored supabase-js stays precached');
