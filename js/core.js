@@ -503,32 +503,32 @@ function withLineFeatures(line, row) {
   if (row) row.features = lineFeatures(line);
   return row;
 }
-export function compactWindowLine(line, { includeBrand = false, ascii = false } = {}) {
-  if (isPrehungLine(line)) return withLineFeatures(line, prehungCompactLine(data.prehung, line, { ascii }));
+export function compactWindowLine(line, { includeBrand = false, ascii = false, estimate = null } = {}) {
+  if (isPrehungLine(line)) return noteStucco(withLineFeatures(line, prehungCompactLine(data.prehung, line, { ascii })), estimate, line);
   if (isAx650Line(line)) {
     const d = ax650Description(data.ax650, line);
     const brandName = brandById(line.brand)?.name || 'Milgard';
     const qty = Number(line.qty) || 1;
-    return withLineFeatures(line, {
+    return noteStucco(withLineFeatures(line, {
       title: `${line.label || 'Door'} — ${includeBrand ? brandName + ' ' : ''}AX650 ${d.style}`.replace(/\s+/g, ' ').trim(),
       detail: [d.size, d.color, d.glass, `Qty ${qty}`].filter(Boolean).join(' · '),
       price: (Number(line.unit) || 0) * qty,
       priceText: '',
       brandName,
-    });
+    }), estimate, line);
   }
   if (isPrlLine(line)) {
     const d = prlDescription(data.prl, line);
     const qty = Number(line.qty) || 1;
     const times = ascii ? 'x' : '×';
     const priceText = line.quoteRequired ? PRL_QUOTE_LABEL : (line.unpriced ? 'Not priced' : '');
-    return withLineFeatures(line, {
+    return noteStucco(withLineFeatures(line, {
       title: `${line.label || 'Door'} — ${d.title}`.replace(/\s+/g, ' ').trim(),
       detail: [`${formatInches(line.w, { ascii })} ${times} ${formatInches(line.h, { ascii })}`, d.details.join(', '), d.note, `Qty ${qty}`].filter(Boolean).join(' · '),
       price: (Number(line.unit) || 0) * qty,
       priceText,
       brandName: 'PRL',
-    });
+    }), estimate, line);
   }
   line = line || {};
   const brandName = brandById(line.brand)?.name || line.brand || '';
@@ -541,6 +541,7 @@ export function compactWindowLine(line, { includeBrand = false, ascii = false } 
   if (line.shape === 'eyebrow') bits.push('Eyebrow');
   // Provisional stays on the quote screen for the rep. It is not printed for the customer.
   if (hasFlushFin(line)) bits.push(FLUSH_FIN_NOTE);
+  if (lineIncludesStuccoRepair(estimate, line)) bits.push(STUCCO_INCLUDED);
   bits.push(`Qty ${Number(line.qty) || 1}`);
   return withLineFeatures(line, {
     title,
@@ -567,12 +568,12 @@ function obscurePatternName(line) {
   return (data.obscureGlass?.patterns || []).find((p) => ids.has(p.id))?.name || '';
 }
 // Customer-facing quote row. Glass package is the brand default. Tempered, obscure, and grids appear only when selected.
-export function quoteLine(line, { ascii = false } = {}) {
-  if (isPrehungLine(line)) return withLineFeatures(line, prehungQuoteLine(data.prehung, line, { ascii }));
+export function quoteLine(line, { ascii = false, estimate = null } = {}) {
+  if (isPrehungLine(line)) return withStuccoDetail(withLineFeatures(line, prehungQuoteLine(data.prehung, line, { ascii })), estimate, line);
   if (isAx650Line(line)) {
     const d = ax650Description(data.ax650, line);
     const brandName = brandById(line.brand)?.name || 'Milgard';
-    return withLineFeatures(line, {
+    return withStuccoDetail(withLineFeatures(line, {
       location: line.label || 'Door',
       title: `${brandName} AX650 ${d.style}`,
       details: [d.color, d.glass].filter(Boolean),
@@ -580,12 +581,12 @@ export function quoteLine(line, { ascii = false } = {}) {
       qty: Number(line.qty) || 1,
       price: (Number(line.unit) || 0) * (Number(line.qty) || 0),
       priceText: '',
-    });
+    }), estimate, line);
   }
   if (isPrlLine(line)) {
     const d = prlDescription(data.prl, line);
     const times = ascii ? 'x' : '×';
-    return withLineFeatures(line, {
+    return withStuccoDetail(withLineFeatures(line, {
       location: line.label || 'Door',
       title: d.title,
       details: [...d.details, d.note].filter(Boolean),
@@ -593,7 +594,7 @@ export function quoteLine(line, { ascii = false } = {}) {
       qty: Number(line.qty) || 1,
       price: (Number(line.unit) || 0) * (Number(line.qty) || 0),
       priceText: line.quoteRequired ? PRL_QUOTE_LABEL : (line.unpriced ? 'Not priced' : ''),
-    });
+    }), estimate, line);
   }
   line = line || {};
   const brandId = line.brand === 'iwc_window' || line.brand === 'iwc_door' ? 'iwc' : line.brand;
@@ -627,6 +628,7 @@ export function quoteLine(line, { ascii = false } = {}) {
   // Customer PDF and the print sheet omit the provisional flag. The quote screen still shows it.
   if (line.unavailable) details.push(NOT_AVAILABLE_LABEL);
   if (hasFlushFin(line)) details.push(FLUSH_FIN_NOTE);
+  if (lineIncludesStuccoRepair(estimate, line)) details.push(STUCCO_INCLUDED);
   if (Number(line.unitsPerLine) > 1 && !isIntegralType(line)) details.push(`${line.unitsPerLine} units`);
   const times = ascii ? 'x' : '×';
   return withLineFeatures(line, {
@@ -1167,7 +1169,7 @@ export function windowCount(e) {
 }
 // Optional estimate line. qty null follows the window count until the rep types a quantity.
 export function stuccoState(e) {
-  const def = data.install?.stuccoRepair || { name: 'Stucco repair & paint', price: 650 };
+  const def = data.install?.stuccoRepair || { name: 'Stucco repair', price: 650 };
   const rec = e?.stuccoRepair || {};
   const on = !!rec.on;
   const count = windowCount(e);
@@ -1175,6 +1177,38 @@ export function stuccoState(e) {
   const qty = on ? (follows ? count : Math.max(0, parseInt(rec.qty, 10) || 0)) : 0;
   const unit = Number(def.price) || 0;
   return { on, follows: on && follows, name: def.name, unit, qty, total: r2(unit * qty) };
+}
+export const STUCCO_INCLUDED = 'Includes stucco repair';
+function noteStucco(row, estimate, line) {
+  if (!row || !lineIncludesStuccoRepair(estimate, line) || String(row.detail || '').includes(STUCCO_INCLUDED)) return row;
+  row.detail = [row.detail, STUCCO_INCLUDED].filter(Boolean).join(' · ');
+  return row;
+}
+function withStuccoDetail(row, estimate, line) {
+  if (row && lineIncludesStuccoRepair(estimate, line) && Array.isArray(row.details) && !row.details.includes(STUCCO_INCLUDED)) {
+    row.details = [...row.details, STUCCO_INCLUDED];
+  }
+  return row;
+}
+function isStuccoWindow(line) {
+  if (!line || isPrehungLine(line) || isAx650Line(line) || isPrlLine(line) || isMilgardDoorLine(line)) return false;
+  return line.type !== 'patio_door_2p' && !String(line.type || '').includes('door');
+}
+// The estimate-level quantity covers windows in order. A line surcharge covers that line.
+export function lineIncludesStuccoRepair(estimate, line) {
+  if (!line) return false;
+  if ((line.install?.surcharges || []).includes('stucco-repair')) return true;
+  const st = stuccoState(estimate);
+  if (!st.on || st.qty <= 0 || !isStuccoWindow(line)) return false;
+  let left = st.qty;
+  for (const item of estimate?.lines || []) {
+    if (!isStuccoWindow(item)) continue;
+    const qty = Number(item.qty) || 0;
+    if (item === line) return qty > 0 && left > 0;
+    left -= qty;
+    if (left <= 0) return false;
+  }
+  return false;
 }
 // Returns {unitBase, optionsEach, unit, total, rate, wh, mode}
 export function priceWindow(line) {

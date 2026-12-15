@@ -65,9 +65,9 @@ export function buildSpec(e) {
   }
   const addBits = [...counts.entries()].map(([name, n]) => `${name} on ${n} window${n === 1 ? '' : 's'}`);
   const st = stuccoState(e);
-  const paint = st.on && st.qty ? ` Includes stucco repair and paint for ${st.qty} window${st.qty === 1 ? '' : 's'}.` : ' Does not include paint.';
+  const stucco = st.on && st.qty ? ` Includes stucco repair for ${st.qty} window${st.qty === 1 ? '' : 's'}.` : '';
   const adds = addBits.length ? ` Add-ons: ${addBits.join('; ')}.` : '';
-  return (parts.join(' ') || 'Work to be confirmed.') + ' Labor and materials.' + paint + adds;
+  return (parts.join(' ') || 'Work to be confirmed.') + ' Labor and materials.' + stucco + adds;
 }
 
 function blankContract() {
@@ -148,7 +148,7 @@ export function render(root) {
     field('Email Address:', e.customer.email, { id: 'ag-email', edit: true, type: 'email', oninput: (ev) => { e.customer.email = ev.target.value; save(); } }),
     spec,
     h('button', { type: 'button', class: 'link', id: 'spec-rebuild', onclick: () => { c.specsEdited = false; c.specifications = buildSpec(e); const box = document.getElementById('contract-spec'); if (box) box.value = c.specifications; save(); } }, 'Rebuild summary from the estimate'),
-    (e.lines || []).length ? h('div', { id: 'agreement-windows' }, h('div', { class: 'ag-lbl' }, (e.lines || []).some(isPrehungLine) ? 'Windows & doors' : 'Windows'), compactWindowList(e.lines, { always: true, id: 'agreement-window-lines' })) : null,
+    (e.lines || []).length ? h('div', { id: 'agreement-windows' }, h('div', { class: 'ag-lbl' }, (e.lines || []).some(isPrehungLine) ? 'Windows & doors' : 'Windows'), compactWindowList(e.lines, { always: true, id: 'agreement-window-lines', estimate: e })) : null,
     wallModView(e.wallMods),
     field('Estimated completion date:', c.completionDate, { id: 'ag-complete', edit: true, type: 'date', oninput: (ev) => { c.completionDate = ev.target.value; save(); } }),
     h('div', { class: 'ag-money', id: 'contract-money' },
@@ -228,7 +228,7 @@ async function send(e, c, a) {
     const model = {
       agreement: a, company: settings.company, number: e.number, customer: e.customer,
       submittedBy: c.submittedBy, specifications: c.specifications, completionDate: c.completionDate,
-      pay, summary: summaryLines(totals(e)), words: moneyWords(pay.total), initials: c.initials, signatures: sig, signedOn: c.signedOn, lines: e.lines, wallMods: e.wallMods,
+      pay, summary: summaryLines(totals(e)), words: moneyWords(pay.total), initials: c.initials, signatures: sig, signedOn: c.signedOn, lines: e.lines, wallMods: e.wallMods, stuccoRepair: e.stuccoRepair,
     };
     const contractBlob = await makeContractPdf(model);
     const estimateBlob = await makeEstimatePdf(e);

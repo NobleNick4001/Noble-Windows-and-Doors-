@@ -176,7 +176,7 @@ export async function makeContractPdf(model) {
   w.text(model.specifications || '—', { size: 11, gap: 6 });
   if ((model.lines || []).length) {
     w.text('Windows', { size: 11, bold: true, gap: 2 });
-    writeCompactWindows(w, model.lines);
+    writeCompactWindows(w, model.lines, { lines: model.lines, stuccoRepair: model.stuccoRepair });
   }
   for (const mod of model.wallMods || []) {
     if (!(Number(mod.amount) > 0)) continue;
@@ -221,11 +221,11 @@ export async function makeContractPdf(model) {
   return doc.output('blob');
 }
 
-function writeCompactWindows(w, lines) {
+function writeCompactWindows(w, lines, estimate) {
   for (const section of windowSections(lines)) {
     w.text(section.brandName, { size: 11, bold: true, gap: 2, color: [29, 117, 188] });
     for (const l of section.lines) {
-      const row = compactWindowLine(l, { includeBrand: false, ascii: true });
+      const row = compactWindowLine(l, { includeBrand: false, ascii: true, estimate });
       w.pair(row.title, row.priceText || fmt(row.price), { size: 10, bold: true, gap: 0 });
       w.text(row.detail, { size: 8, gap: 2, color: [92, 101, 112] });
       if (row.features?.length) w.text(row.features.map((feature) => '- ' + feature).join('   '), { size: 8, gap: 4, color: [14, 76, 146] });
@@ -632,7 +632,7 @@ export async function makeEstimatePdf(e, opts = {}) {
   await drawLetterhead();
   headerRow();
 
-  const items = (e.lines || []).map((line, i) => ({ n: i + 1, line, ...quoteLine(line, { ascii: true }) }));
+  const items = (e.lines || []).map((line, i) => ({ n: i + 1, line, ...quoteLine(line, { ascii: true, estimate: e }) }));
   for (const mod of e.wallMods || []) {
     if (!(Number(mod.amount) > 0)) continue;
     items.push({
