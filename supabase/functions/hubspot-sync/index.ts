@@ -6,7 +6,7 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import {
   customerQuery, normEmail, parseName, phoneFormats, rankCandidates, resolveContactChoice, pickDeal,
 } from './match.js';
-import { followUpDue, followUpTitle, matchOwner, presentedFollowUpNote, resolveTaskOwner, shouldCreateFollowUp } from './followup.js';
+import { firstFollowUpDue, followUpTitle, matchOwner, nextFollowUpAfterDone, presentedFollowUpNote, resolveTaskOwner, shouldCreateFollowUp } from './followup.js';
 import { hubspotBodyAllowed, lostDealNote, snoozeDue } from '../_shared/assistant.js';
 import { pullHubspot } from './pull.js';
 import { backfillPresentedFollowUps } from './backfill-followups.js';
@@ -185,7 +185,8 @@ async function dealStage(token: string, event: string, pipelineHint?: string) {
   const stages = pipeline?.stages || [];
   const label = (s: any) => String(s.label || '');
   let stage = null;
-  if (event === 'signed' || event === 'won') {
+  // Deposit paid (won) closes the deal. Signing the agreement does not.
+  if (event === 'won') {
     stage = stages.find((s: any) => /closed\s*won/i.test(label(s)) || s.id === 'closedwon');
   } else if (event === 'lost') {
     stage = stages.find((s: any) => /closed\s*lost/i.test(label(s)) || s.id === 'closedlost');
@@ -194,8 +195,8 @@ async function dealStage(token: string, event: string, pipelineHint?: string) {
       || stages.find((s: any) => /appointment/i.test(label(s)))
       || stages.find((s: any) => s.id === 'presentationscheduled' || s.id === 'appointmentscheduled');
   }
-  const fallbackId = event === 'signed' || event === 'won' ? 'closedwon' : event === 'lost' ? 'closedlost' : 'presentationscheduled';
-  const fallbackLabel = event === 'signed' || event === 'won' ? 'Closed Won' : event === 'lost' ? 'Closed Lost' : 'Presentation Scheduled';
+  const fallbackId = event === 'won' ? 'closedwon' : event === 'lost' ? 'closedlost' : 'presentationscheduled';
+  const fallbackLabel = event === 'won' ? 'Closed Won' : event === 'lost' ? 'Closed Lost' : 'Presentation Scheduled';
   return {
     pipelineId: pipeline?.id || 'default',
     stageId: stage?.id || fallbackId,
@@ -310,7 +311,7 @@ async function ensureFollowUp(admin: any, token: string, estimate: any, contactI
   if (existing && !shouldCreateFollowUp(existing)) {
     return { taskId: existing.hubspot_task_id, taskDue: existing.due_at, taskError: null, existing: true };
   }
-  const taskDue = followUpDue(new Date(), 2);
+  const taskDue = firstFollowUpDue(new Date());
   const title = followUpTitle(estimate.customer_name, estimate.total_amount);
   const owner = await taskOwnerFor(token, admin, estimate.owner_id);
   const audit = { admin, actorId, estimateId: estimate.id };
@@ -370,7 +371,38 @@ async function completeFollowUp(admin: any, token: string, user: any, profile: a
   const completedAt = new Date().toISOString();
   const { error: saveErr } = await admin.from('follow_ups').update({ status: 'done', completed_at: completedAt }).eq('id', row.id);
   if (saveErr) return json(500, { ok: false, error: saveErr.message });
-  return json(200, { ok: true, status: 'done', completed_at: completedAt });
+  const { data: estimate } = row.estimate_id
+    ? await admin.from('estimates').select('id, owner_id, status, won_at, lost_at, deleted_at, deposit_paid_at, customer_name, total_amount, hubspot_contact_id, hubspot_deal_id, presented_at, document').eq('id', row.estimate_id).maybeSingle()
+    : { data: null };
+  const plan = nextFollowUpAfterDone(estimate, new Date(completedAt));
+  let nextDue: string | null = null;
+  if (plan.schedule && estimate?.id) {
+    nextDue = plan.due;
+    const owner = await taskOwnerFor(token, admin, estimate.owner_id || row.owner_id);
+    let taskId: string | null = null;
+    try {
+      const task = await createFollowUp(token, {
+        contactId: String(estimate.hubspot_contact_id || ''),
+        dealId: String(estimate.hubspot_deal_id || ''),
+        title: followUpTitle(estimate.customer_name, estimate.total_amount),
+        due: nextDue,
+        ownerId: owner.resolved.ownerId,
+        ownerEmail: owner.email,
+      }, audit);
+      taskId = task.id;
+    } catch {
+      taskId = null;
+    }
+    await admin.from('follow_ups').insert({
+      estimate_id: estimate.id,
+      owner_id: estimate.owner_id || row.owner_id,
+      hubspot_task_id: taskId,
+      due_at: nextDue,
+      status: 'open',
+      note: 'Next follow-up, 3 business days after the last call.',
+    });
+  }
+  return json(200, { ok: true, status: 'done', completed_at: completedAt, next_due: nextDue });
 }
 
 async function loseEstimate(admin: any, token: string, user: any, estimate: any) {
@@ -451,8 +483,23 @@ async function winEstimate(admin, token, user, estimate) {
     return json(502, { ok: false, error: err instanceof Error ? err.message : 'HubSpot deal was not moved' });
   }
   const wonAt = new Date().toISOString();
-  const { error } = await admin.from('estimates').update({ status: 'won', won_at: wonAt }).eq('id', estimate.id);
-  if (error) return json(500, { ok: false, error: error.message });
+  const { error } = await admin.from('estimates').update({ status: 'won', won_at: wonAt, deposit_paid_at: wonAt }).eq('id', estimate.id);
+  if (error) {
+    const retry = await admin.from('estimates').update({ status: 'won', won_at: wonAt }).eq('id', estimate.id);
+    if (retry.error) return json(500, { ok: false, error: retry.error.message });
+  }
+  const { data: openRows } = await admin.from('follow_ups').select('id, hubspot_task_id').eq('estimate_id', estimate.id).eq('status', 'open');
+  for (const row of openRows || []) {
+    if (row.hubspot_task_id) {
+      try {
+        await loggedWrite(admin, token, `/crm/v3/objects/tasks/${row.hubspot_task_id}`, {
+          method: 'PATCH',
+          body: JSON.stringify({ properties: { hs_task_status: 'COMPLETED' } }),
+        }, { admin, actorId: user.id, estimateId: estimate.id, followUpId: row.id, action: 'task.complete', hubspotObject: 'task', hubspotId: String(row.hubspot_task_id), detail: { reason: 'deposit' } });
+      } catch { /* the follow-up is still closed locally */ }
+    }
+    await admin.from('follow_ups').update({ status: 'canceled' }).eq('id', row.id);
+  }
   return json(200, { ok: true, event: 'won', stage: stageLabel, won_at: wonAt });
 }
 
@@ -477,7 +524,8 @@ async function snoozeFollowUp(admin, token, user, profile, payload) {
   if (error) return json(500, { ok: false, error: error.message });
   if (!row) return json(404, { ok: false, error: 'Follow-up not found' });
   if (row.owner_id !== user.id && profile?.role !== 'admin') return json(403, { ok: false, error: 'Not your follow-up' });
-  const due = snoozeDue(new Date());
+  const days = Number(payload.days) === 3 ? 3 : 1;
+  const due = snoozeDue(new Date(), days);
   if (row.hubspot_task_id) {
     await loggedWrite(admin, token, `/crm/v3/objects/tasks/${row.hubspot_task_id}`, {
       method: 'PATCH',
@@ -492,6 +540,36 @@ async function snoozeFollowUp(admin, token, user, profile, payload) {
 async function logNote(admin, token, user, profile, payload) {
   const text = String(payload.note || '').trim();
   if (!text) return json(400, { ok: false, error: 'A note is required' });
+  const leadId = String(payload.leadId || '');
+  if (leadId) {
+    const { data: lead, error: leadErr } = await admin.from('leads').select('id, owner_id, name, notes, hubspot_contact_id, hubspot_deal_id').eq('id', leadId).maybeSingle();
+    if (leadErr) return json(500, { ok: false, error: leadErr.message });
+    if (!lead) return json(404, { ok: false, error: 'Lead not found' });
+    if (profile?.role !== 'admin' && lead.owner_id !== user.id) return json(403, { ok: false, error: 'Not your lead' });
+    const contactId = String(lead.hubspot_contact_id || '');
+    const dealId = String(lead.hubspot_deal_id || '');
+    if (!contactId && !dealId) return json(400, { ok: false, error: 'There is no HubSpot record to attach this note to' });
+    const audit = { admin, actorId: user.id, estimateId: null };
+    const note = await loggedWrite(admin, token, '/crm/v3/objects/notes', {
+      method: 'POST',
+      body: JSON.stringify({ properties: { hs_timestamp: new Date().toISOString(), hs_note_body: text } }),
+    }, { ...audit, action: 'note.create', hubspotObject: 'note', detail: { leadId } });
+    const noteId = note?.id ? String(note.id) : '';
+    if (noteId && contactId) {
+      await loggedWrite(admin, token, `/crm/v4/objects/notes/${noteId}/associations/default/contacts/${contactId}`, {
+        method: 'PUT', body: '{}',
+      }, { ...audit, action: 'association.write', hubspotObject: 'note', hubspotId: noteId, detail: { contactId } });
+    }
+    if (noteId && dealId) {
+      await loggedWrite(admin, token, `/crm/v4/objects/notes/${noteId}/associations/default/deals/${dealId}`, {
+        method: 'PUT', body: '{}',
+      }, { ...audit, action: 'association.write', hubspotObject: 'note', hubspotId: noteId, detail: { dealId } });
+    }
+    const prev = String(lead.notes || '').trim();
+    const combined = (prev ? `${prev}\n` : '') + text;
+    await admin.from('leads').update({ notes: combined.slice(0, 2000) }).eq('id', lead.id);
+    return json(200, { ok: true, note: combined.slice(0, 2000) });
+  }
   const estimateId = String(payload.estimateId || '');
   let dealId = String(payload.hubspotId || '');
   let object = String(payload.hubspotObject || 'deal');

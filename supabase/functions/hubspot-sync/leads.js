@@ -287,6 +287,29 @@ async function patchOwner(token, object, id, ownerId) {
   });
 }
 
+async function restoreOwners(token, touched, ownerId) {
+  for (const [object, id] of touched) {
+    try { await patchOwner(token, object, id, ownerId); } catch { /* the error returned to the admin is enough */ }
+  }
+}
+
+async function writeHubspotOwner(token, lead, ownerId) {
+  const touched = [];
+  try {
+    if (lead.hubspot_contact_id) {
+      await patchOwner(token, 'contacts', lead.hubspot_contact_id, ownerId);
+      touched.push(['contacts', lead.hubspot_contact_id]);
+    }
+    if (lead.hubspot_deal_id) {
+      await patchOwner(token, 'deals', lead.hubspot_deal_id, ownerId);
+      touched.push(['deals', lead.hubspot_deal_id]);
+    }
+    return { ok: true, touched };
+  } catch (err) {
+    return { ok: false, touched, error: err instanceof Error ? err.message : 'HubSpot owner was not changed.' };
+  }
+}
+
 export async function assignLead({ admin, token, actor, leadId, repId, env }) {
   if (actor?.role !== 'admin') return { ok: false, status: 403, error: 'Only an admin can assign a lead.' };
   const { data: lead, error: leadErr } = await admin.from('leads').select('*').eq('id', leadId).is('deleted_at', null).maybeSingle();
@@ -294,36 +317,60 @@ export async function assignLead({ admin, token, actor, leadId, repId, env }) {
   if (!lead) return { ok: false, status: 404, error: 'Lead not found.' };
   if (lead.stage === 'dismissed') return { ok: false, status: 409, error: 'This lead was dismissed.' };
   if (lead.stage === 'invalid') return { ok: false, status: 409, error: 'This lead is invalid.' };
-  if (lead.owner_id) return { ok: false, status: 409, error: 'This lead is already assigned.' };
-  const { data: rep, error: repErr } = await admin.from('profiles').select('id, full_name, email, role, hubspot_owner_id, phone').eq('id', repId).maybeSingle();
+  if (lead.stage === 'won' || lead.stage === 'lost') return { ok: false, status: 409, error: 'This lead is already closed.' };
+
+  const nextRep = String(repId || '').trim();
+  let previousHubspotOwner = '';
+  if (lead.owner_id) {
+    const { data: previousRep } = await admin.from('profiles').select('hubspot_owner_id').eq('id', lead.owner_id).maybeSingle();
+    previousHubspotOwner = String(previousRep?.hubspot_owner_id || '');
+  }
+
+  if (!nextRep) {
+    if (!lead.owner_id) return { ok: true, status: 200, already: true };
+    const cleared = await writeHubspotOwner(token, lead, '');
+    if (!cleared.ok) {
+      await restoreOwners(token, cleared.touched, previousHubspotOwner);
+      return { ok: false, status: 502, error: cleared.error };
+    }
+    const { error: saveErr } = await admin.from('leads').update({
+      owner_id: null,
+      assigned_at: null,
+      call_due_at: null,
+      call_window: null,
+      stage: 'new',
+      called_at: null,
+      rep_text_at: null,
+      rep_text_id: null,
+      rep_text_error: null,
+      admin_alert_at: null,
+      admin_alert_attempts: 0,
+    }).eq('id', lead.id).eq('owner_id', lead.owner_id);
+    if (saveErr) return { ok: false, status: 500, error: saveErr.message };
+    await audit(admin, { actorId: actor.id, action: 'lead.unassign', detail: { lead_id: lead.id, from_rep_id: lead.owner_id } });
+    return { ok: true, status: 200, unassigned: true };
+  }
+
+  if (lead.owner_id === nextRep) return { ok: true, status: 200, already: true };
+  const { data: rep, error: repErr } = await admin.from('profiles').select('id, full_name, email, role, hubspot_owner_id, phone').eq('id', nextRep).maybeSingle();
   if (repErr) return { ok: false, status: 500, error: repErr.message };
   if (!rep || (rep.role !== 'sales' && rep.role !== 'admin')) return { ok: false, status: 400, error: 'Choose a rep.' };
   if (!String(rep.hubspot_owner_id || '').trim()) return { ok: false, status: 400, error: 'Set this person’s HubSpot owner id on Accounts first.' };
   if (!String(rep.phone || '').trim()) return { ok: false, status: 400, error: 'Add this person’s mobile on Accounts before assigning.' };
 
-  const previous = [];
-  try {
-    if (lead.hubspot_contact_id) {
-      await patchOwner(token, 'contacts', lead.hubspot_contact_id, rep.hubspot_owner_id);
-      previous.push(['contacts', lead.hubspot_contact_id]);
-    }
-    if (lead.hubspot_deal_id) {
-      await patchOwner(token, 'deals', lead.hubspot_deal_id, rep.hubspot_owner_id);
-      previous.push(['deals', lead.hubspot_deal_id]);
-    }
-  } catch (err) {
-    for (const [object, id] of previous) {
-      try { await patchOwner(token, object, id, ''); } catch { /* leave the audit below */ }
-    }
-    return { ok: false, status: 502, error: err instanceof Error ? err.message : 'HubSpot owner was not changed.' };
+  const moved = await writeHubspotOwner(token, lead, rep.hubspot_owner_id);
+  if (!moved.ok) {
+    await restoreOwners(token, moved.touched, previousHubspotOwner);
+    return { ok: false, status: 502, error: moved.error };
   }
 
   const assignedAt = new Date().toISOString();
   const { data: plan, error: planErr } = await admin.rpc('lead_call_plan', { p_from: assignedAt });
   if (planErr || !plan?.due_at) {
+    await restoreOwners(token, moved.touched, previousHubspotOwner);
     return { ok: false, status: 500, error: planErr?.message || 'The call deadline was not calculated.' };
   }
-  const { error: saveErr } = await admin.from('leads').update({
+  const patch = {
     owner_id: rep.id,
     assigned_at: assignedAt,
     call_due_at: plan.due_at,
@@ -335,8 +382,15 @@ export async function assignLead({ admin, token, actor, leadId, repId, env }) {
     rep_text_error: null,
     admin_alert_at: null,
     admin_alert_attempts: 0,
-  }).eq('id', lead.id).is('owner_id', null);
+  };
+  let update = admin.from('leads').update(patch).eq('id', lead.id);
+  update = lead.owner_id ? update.eq('owner_id', lead.owner_id) : update.is('owner_id', null);
+  const { data: saved, error: saveErr } = await update.select('id');
   if (saveErr) return { ok: false, status: 500, error: saveErr.message };
+  if (!saved?.length) {
+    await restoreOwners(token, moved.touched, previousHubspotOwner);
+    return { ok: false, status: 409, error: 'This lead changed. Refresh and try again.' };
+  }
 
   const content = assignmentText({
     name: lead.name,

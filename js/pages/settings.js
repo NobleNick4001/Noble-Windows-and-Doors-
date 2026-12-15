@@ -91,7 +91,7 @@ export function render(root) {
       : b.id === 'iwc'
         ? '8200 windows and 8900 doors in Bronze Anodized are from quotes. Clear Anodized, Mojave Beige, and White use the custom supplier-price line.'
         : 'Andersen 100 is the iQ formula: base + $ per inch of width and height + $ per sq ft, then flush fin (factor + adder) and a flat color adder, rounded up to the next dollar. White is the base. Any non-white exterior adds $90.57, and a black interior adds that again. The 2-panel patio door has its own color adders. Nail fin is the base price. E marks the old $/inch table, which is not the selling price.';
-    wrap.append(h('div', { class: 'card' }, h('h3', {}, `${b.name} material rates`), h('div', { class: 'scroll' }, h('table', { class: 'rates' }, h('thead', {}, h('tr', {}, h('th', {}, 'Series'), h('th', {}, 'Color'), ...typeIds.map((t) => h('th', {}, typeName(t))))), h('tbody', {}, rows))),
+    wrap.append(h('div', { class: 'card' }, h('h3', {}, `${b.name} material rates`), h('div', { class: 'scroll rate-scroll' }, h('table', { class: 'rates' }, h('thead', {}, h('tr', {}, h('th', {}, 'Series'), h('th', {}, 'Color'), ...typeIds.map((t) => h('th', {}, typeName(t))))), h('tbody', {}, rows))),
       h('p', { class: 'fine' }, note)));
   }
   root.replaceChildren(wrap);
