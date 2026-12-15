@@ -1,4 +1,4 @@
-import { h, toast, estimates, splitCustomerName, browserOffline, OFFLINE_MESSAGE } from '../core.js';
+import { h, toast, estimates, browserOffline, OFFLINE_MESSAGE } from '../core.js';
 import { mineTabs } from '../mine-tabs.js';
 import { registerAttention } from '../attention.js';
 import {
@@ -8,6 +8,7 @@ import {
 } from '../cloud.js';
 import { sourceLabel, stageLabel, repBlockReason, isNewLead, isActiveLead, isBoardLead, lastTouch } from '../lead-labels.js';
 import { logFollowUpPanel, submitLogFollowUp } from '../log-followup.js';
+import { applyLeadFill, pickerLeads } from '../lead-fill.js';
 import { assignmentText, overdueText } from '../../supabase/functions/_shared/quo.js';
 import { leadCallPlan } from '../../supabase/functions/_shared/lead-clock.js';
 import { INVALID_LEAD_REASONS } from '../../supabase/functions/_shared/lead-invalid.js';
@@ -229,7 +230,11 @@ function callButton(row, id) {
   return h('a', { class: 'btn primary xl lead-call', id, href: call }, 'Call');
 }
 
-export function repLeadsPage({ rows: list, now = new Date(), title = 'New Leads', tab = 'leads', empty = NEW_LEADS_EMPTY, refreshing = false, refreshedAt = null, waiting = 0, showWaiting = false, onRefresh, onOpen, invalidId = '', invalidReason = '', onInvalid, onInvalidReason, onInvalidConfirm, onInvalidCancel }) {
+export function leadsForEstimate() {
+  return pickerLeads(rows, { userId: userId(), admin: isAdmin() });
+}
+
+export function repLeadsPage({ rows: list, now = new Date(), title = 'New Leads', tab = 'leads', empty = NEW_LEADS_EMPTY, refreshing = false, refreshedAt = null, waiting = 0, showWaiting = false, onRefresh, onOpen, onStart, invalidId = '', invalidReason = '', onInvalid, onInvalidReason, onInvalidConfirm, onInvalidCancel }) {
   const page = h('div', { class: 'page', id: tab === 'active' ? 'active-leads-page' : 'new-leads-page' }, mineTabs(tab));
   page.append(h('div', { class: 'row between wrap gap' },
     h('h1', {}, title),
@@ -249,10 +254,11 @@ export function repLeadsPage({ rows: list, now = new Date(), title = 'New Leads'
     grid.append(h('div', { class: 'card lead-card', id: 'lead-card-' + row.id },
       personLine(row),
       row.call_due_at && row.stage === 'new' && !row.called_at ? slaBox(row, now) : h('p', { class: 'fine' }, stageWord(row)),
-      callButton(row, 'lead-call-' + row.id),
       h('div', { class: 'row gap wrap' },
         h('button', { type: 'button', class: 'btn', id: 'lead-open-' + row.id, onclick: () => onOpen?.(row) }, 'Open'),
+        h('button', { type: 'button', class: 'btn', id: 'lead-start-' + row.id, onclick: () => onStart?.(row) }, 'Start estimate'),
         onInvalid && invalidId !== row.id ? h('button', { type: 'button', class: 'btn', id: 'invalid-lead-' + row.id, onclick: () => onInvalid(row) }, 'Mark invalid') : null),
+      callButton(row, 'lead-call-' + row.id),
       invalidId === row.id ? invalidPanel(row, invalidReason, { onInvalidReason, onInvalidConfirm, onInvalidCancel }) : null));
   });
   page.append(grid);
@@ -548,6 +554,7 @@ export async function renderRep(root) {
         draw();
       },
       onOpen: (row) => { location.hash = '#/saved/leads/' + row.id; },
+      onStart: (row) => openEstimate(row),
       onInvalid: (row) => { invalidId = row.id; invalidReason = ''; draw(); },
       onInvalidReason: (_row, label) => { invalidReason = invalidReason === label ? '' : label; draw(); },
       onInvalidCancel: () => { invalidId = ''; invalidReason = ''; draw(); },
@@ -598,6 +605,7 @@ export async function renderActive(root) {
         draw();
       },
       onOpen: (row) => { location.hash = '#/saved/leads/' + row.id; },
+      onStart: (row) => openEstimate(row),
     }));
   };
   if (!loaded) {
@@ -683,25 +691,16 @@ async function openEstimate(lead) {
   let local = estimates.list().find((item) => item.leadId === lead.id || (lead.estimate_id && item.remoteId === lead.estimate_id));
   if (!local) {
     local = estimates.startNew();
-    const parts = splitCustomerName(lead.name);
-    local.customer = {
-      name: lead.name || '',
-      first: parts.first,
-      last: parts.last,
-      address: lead.address || '',
-      phone: lead.phone || '',
-      email: lead.email || '',
-    };
-    local.notes = lead.notes || '';
-    local.leadId = lead.id;
-    if (lead.hubspot_contact_id) local.hubspotContactId = lead.hubspot_contact_id;
-    if (lead.hubspot_deal_id) local.hubspotDealId = lead.hubspot_deal_id;
+    applyLeadFill(local, lead, { overwrite: true });
+    if (lead.owner_id) local.ownerId = lead.owner_id;
   }
   estimates.open(local.id);
   ensureRemote(local);
   estimates.save(local);
   await flush();
-  if (local.remoteId && !lead.estimate_id) {
+  if (!lead.owner_id) {
+    toast('Filled from the lead. Assign it before the stage can follow this estimate.');
+  } else if (local.remoteId && !lead.estimate_id) {
     const linked = await linkLeadEstimate(lead.id, local.remoteId);
     if (!linked.ok) toast(linked.error || 'Estimate is on this iPad. Linking it needs a connection.');
   }
