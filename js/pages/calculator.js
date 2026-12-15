@@ -220,9 +220,9 @@ export function installEditor(inst, onChange, idp = 'inst', line = null) {
     h('label', { class: 'field' }, h('span', { class: 'lbl' }, 'Override install price ($ per window, optional)'), h('input', { type: 'text', inputmode: 'decimal', id: idp + '-override', value: inst.override ?? '', placeholder: 'leave blank to use the price above', oninput: (e) => { const v = e.target.value.replace(/[^0-9.]/g, ''); inst.override = v === '' ? null : v; onChange(); } })));
 }
 
-function focusRoom() {
+function focusWidth() {
   requestAnimationFrame(() => {
-    const el = document.getElementById('in-label');
+    const el = document.getElementById('in-w');
     if (!el) return;
     try { el.focus({ preventScroll: true }); } catch { el.focus(); }
     el.scrollIntoView({ block: 'center' });
@@ -411,9 +411,13 @@ export function render(root) {
         installUnit: installUnit(calc.install),
       });
     }
-    estimates.persist(); persist();
-    toast(`${location} added · ${fmt(p.combo ? p.parts.reduce((s, part) => s + part.unit, 0) : p.unit * a.qty)}`);
-    rerender(); focusRoom();
+    estimates.persist();
+    calc.w = '';
+    calc.h = '';
+    persist();
+    toast('Added to quote');
+    rerender();
+    focusWidth();
   }
   function miniEstimate() {
     const e = estimates.current(); const t = totals(e);
