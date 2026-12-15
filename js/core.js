@@ -1252,6 +1252,7 @@ export const estimates = {
     delete c.hubspotDealId;
     delete c.hubspotChoice;
     delete c.hubspotPossibleMatch;
+    delete c.leadId;
     delete c.presentedAt;
     delete c.signedAt;
     delete c.sentAt;

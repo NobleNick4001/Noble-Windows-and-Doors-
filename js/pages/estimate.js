@@ -8,7 +8,9 @@ import { doorInstallEditor, milgardLineEditor, ax650LineEditor } from './milgard
 import { prlLineEditor } from './prl-ui.js';
 import { prlDescription, PRL_QUOTE_LABEL } from '../prl.js';
 import { ax650Description, ax650Model } from '../ax650.js';
-import { markPresented, preparePresented, applyHubspotChoice, userId, refreshEstimates, sendEstimateEmail, canSeeAllEstimates, isAdmin, markLost, markWon, reopenEstimate, recordAppointment } from '../cloud.js';
+import { markPresented, preparePresented, applyHubspotChoice, userId, refreshEstimates, sendEstimateEmail, canSeeAllEstimates, isAdmin, markLost, markWon, reopenEstimate, recordAppointment, ensureRemote, flush, linkLeadEstimate } from '../cloud.js';
+import { refresh as refreshLeads, leadsForEstimate } from './leads.js';
+import { applyLeadFill, customerHasText, filterPickerLeads, leadCity } from '../lead-fill.js';
 import { MINE_FILTERS, canDeleteEstimate, inMineFolder, mineCounts, mineSearchMatch } from '../mine-rules.js';
 import { lostConfirm, wonConfirm, deleteConfirm } from './lost.js';
 import { renderRep } from './sales.js';
@@ -313,6 +315,72 @@ function hubspotPicker(e, rerender) {
       h('button', { type: 'button', class: 'btn', id: 'hubspot-new-lead', onclick: () => confirmHubspot(e, { createNew: true, matches: hubUi.matches }, rerender) }, 'New lead')));
 }
 
+const pickUi = { forId: '', open: false, query: '', confirmId: '', loading: false };
+
+function leadPickList(e, rerender) {
+  const leads = filterPickerLeads(leadsForEstimate(), pickUi.query);
+  const box = h('div', { class: 'lead-pick', id: 'lead-pick' },
+    h('label', { class: 'field' }, h('span', { class: 'lbl' }, 'Search leads'),
+      h('input', {
+        type: 'search', id: 'lead-pick-search', value: pickUi.query, placeholder: 'Name, phone, or city', autocomplete: 'off',
+        oninput: (ev) => { pickUi.query = ev.target.value; rerender(); },
+      })));
+  if (pickUi.loading) {
+    box.append(h('p', { class: 'fine', id: 'lead-pick-loading' }, 'Loading leads…'));
+    return box;
+  }
+  if (!leads.length) {
+    box.append(h('p', { class: 'fine', id: 'lead-pick-empty' }, pickUi.query ? 'No leads match.' : 'No open leads.'));
+    return box;
+  }
+  for (const lead of leads) {
+    const city = leadCity(lead.address);
+    box.append(h('button', {
+      type: 'button',
+      class: 'more-box',
+      id: 'lead-pick-' + lead.id,
+      onclick: () => chooseLead(e, lead, rerender),
+    }, h('b', {}, lead.name || 'Customer'), h('span', {}, [lead.phone, city].filter(Boolean).join(' · ') || 'No phone yet')));
+  }
+  return box;
+}
+
+function chooseLead(e, lead, rerender) {
+  const existing = estimates.list().find((item) => item.id !== e.id && (item.leadId === lead.id || (lead.estimate_id && item.remoteId === lead.estimate_id)));
+  if (existing) {
+    estimates.open(existing.id);
+    pickUi.open = false;
+    pickUi.confirmId = '';
+    toast('Opened the estimate already linked to this lead.');
+    location.hash = '#/estimate';
+    rerender();
+    return;
+  }
+  if (customerHasText(e) && pickUi.confirmId !== lead.id) {
+    pickUi.confirmId = lead.id;
+    rerender();
+    return;
+  }
+  fillFromLead(e, lead, rerender);
+}
+
+async function fillFromLead(e, lead, rerender) {
+  applyLeadFill(e, lead, { overwrite: true });
+  if (lead.owner_id) e.ownerId = lead.owner_id;
+  ensureRemote(e);
+  estimates.save(e);
+  pickUi.open = false;
+  pickUi.confirmId = '';
+  await flush();
+  if (!lead.owner_id) {
+    toast('Filled from the lead. Assign it before the stage can follow this estimate.');
+  } else if (e.remoteId) {
+    const linked = await linkLeadEstimate(lead.id, e.remoteId);
+    toast(linked.ok ? 'Filled from the lead.' : (linked.error || 'Filled here. Linking it needs a connection.'));
+  }
+  rerender();
+}
+
 export function render(root) {
   sendUi.confirm = '';
   const view = captureView();
@@ -348,7 +416,33 @@ export function render(root) {
     save();
   };
   wrap.append(h('div', {}, h('h1', {}, 'Estimate'), h('div', { class: 'muted' }, `${e.number} · ${fdate(e.created)} · ${statusWord}`), signed ? h('div', { class: 'fine', id: 'agreement-signed' }, 'Agreement signed') : null));
+  if (pickUi.forId && pickUi.forId !== e.id) {
+    pickUi.open = false;
+    pickUi.query = '';
+    pickUi.confirmId = '';
+  }
+  const confirmLead = pickUi.confirmId ? leadsForEstimate().find((row) => row.id === pickUi.confirmId) : null;
   wrap.append(h('div', { class: 'card', id: 'customer-names' },
+    h('button', {
+      type: 'button', class: 'btn xl', id: 'pick-from-leads',
+      onclick: async () => {
+        pickUi.forId = e.id;
+        pickUi.open = !pickUi.open;
+        pickUi.confirmId = '';
+        if (!pickUi.open) { rerender(); return; }
+        pickUi.loading = true;
+        rerender();
+        await refreshLeads();
+        pickUi.loading = false;
+        if (pickUi.forId === e.id) rerender();
+      },
+    }, pickUi.open ? 'Close' : 'Pick from my leads'),
+    pickUi.open ? leadPickList(e, rerender) : null,
+    confirmLead ? h('div', { class: 'card', id: 'lead-fill-confirm' },
+      h('p', {}, 'Replace the customer info already on this estimate with ' + (confirmLead.name || 'this lead') + '?'),
+      h('div', { class: 'row gap wrap' },
+        h('button', { type: 'button', class: 'btn primary', id: 'lead-fill-replace', onclick: () => fillFromLead(e, confirmLead, rerender) }, 'Replace'),
+        h('button', { type: 'button', class: 'btn', id: 'lead-fill-cancel', onclick: () => { pickUi.confirmId = ''; rerender(); } }, 'Cancel'))) : null,
     h('div', { class: 'cols2' },
       h('label', { class: 'field' }, h('span', { class: 'lbl' }, 'First name'), h('input', { type: 'text', id: 'c-first', value: e.customer.first || '', autocomplete: 'off', oninput: (ev) => setPart('first', ev.target.value) })),
       h('label', { class: 'field' }, h('span', { class: 'lbl' }, 'Last name'), h('input', { type: 'text', id: 'c-last', value: e.customer.last || '', autocomplete: 'off', oninput: (ev) => setPart('last', ev.target.value) }))),
