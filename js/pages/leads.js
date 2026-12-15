@@ -64,6 +64,51 @@ export async function refresh() {
   return res;
 }
 
+const NEW_LEADS_EMPTY = 'New leads come in automatically every 5 minutes during business hours. Your manager assigns them to you.';
+
+export function repRefreshMessage(before, after) {
+  const prev = Number(before) || 0;
+  const next = Number(after) || 0;
+  const added = next - prev;
+  if (added > 0) return added === 1 ? '1 new' : `${added} new`;
+  return `Up to date · ${next} ${next === 1 ? 'lead' : 'leads'}`;
+}
+
+export function adminRefreshMessage(data) {
+  const pull = data && typeof data.pull === 'object' && data.pull ? data.pull : data;
+  const imported = Number(pull?.imported);
+  if (!Number.isFinite(imported)) return 'Leads refreshed.';
+  if (imported > 0) return `Leads refreshed · ${imported} new`;
+  return 'No new leads';
+}
+
+export function lastRefreshedLabel(at = new Date()) {
+  const when = new Intl.DateTimeFormat('en-US', {
+    timeZone: 'America/Phoenix',
+    hour: 'numeric',
+    minute: '2-digit',
+  }).format(new Date(at));
+  return `Last refreshed ${when}`;
+}
+
+export function unassignedHintLabel(count) {
+  const n = Number(count) || 0;
+  return `${n} ${n === 1 ? 'unassigned lead' : 'unassigned leads'} waiting on the Leads tab`;
+}
+
+function refreshControl(id, refreshing, onClick) {
+  return h('button', {
+    type: 'button',
+    class: 'btn',
+    id,
+    disabled: refreshing ? true : null,
+    'aria-busy': refreshing ? 'true' : 'false',
+    onclick: onClick,
+  },
+    refreshing ? h('span', { class: 'spin', 'aria-hidden': 'true' }) : null,
+    refreshing ? 'Refreshing…' : 'Refresh');
+}
+
 export function dueClock(dueAt, now = new Date()) {
   const due = new Date(dueAt).getTime();
   if (!Number.isFinite(due)) return { overdue: false, clock: '' };
@@ -184,11 +229,15 @@ function callButton(row, id) {
   return h('a', { class: 'btn primary xl lead-call', id, href: call }, 'Call');
 }
 
-export function repLeadsPage({ rows: list, now = new Date(), title = 'New Leads', tab = 'leads', empty = 'No new leads. After you mark one Called, it moves to Active.', onOpen, invalidId = '', invalidReason = '', onInvalid, onInvalidReason, onInvalidConfirm, onInvalidCancel }) {
+export function repLeadsPage({ rows: list, now = new Date(), title = 'New Leads', tab = 'leads', empty = NEW_LEADS_EMPTY, refreshing = false, refreshedAt = null, waiting = 0, showWaiting = false, onRefresh, onOpen, invalidId = '', invalidReason = '', onInvalid, onInvalidReason, onInvalidConfirm, onInvalidCancel }) {
   const page = h('div', { class: 'page', id: tab === 'active' ? 'active-leads-page' : 'new-leads-page' }, mineTabs(tab));
   page.append(h('div', { class: 'row between wrap gap' },
     h('h1', {}, title),
-    h('button', { type: 'button', class: 'btn', id: 'leads-refresh', onclick: () => onOpen?.({ refresh: true }) }, 'Refresh')));
+    refreshControl('leads-refresh', refreshing, onRefresh)));
+  if (refreshedAt) page.append(h('p', { class: 'fine', id: 'leads-refreshed' }, lastRefreshedLabel(refreshedAt)));
+  if (showWaiting && waiting > 0) {
+    page.append(h('a', { class: 'more-box', id: 'unassigned-hint', href: '#/leads' }, h('b', {}, unassignedHintLabel(waiting))));
+  }
   page.append(leadCountRow(list));
   const open = list || [];
   if (!open.length) {
@@ -266,11 +315,12 @@ function assignBoxes(row, people, repId, onPick) {
   return h('div', { class: 'pick', id: 'assign-picks-' + row.id }, ...boxes);
 }
 
-export function adminLeadsPage({ rows: list, reps: people, repId, now = new Date(), onPick, onAssign, onRefresh, onRetry, onSaveNote, refreshing, invalidId = '', invalidReason = '', onInvalid, onInvalidReason, onInvalidConfirm, onInvalidCancel, dismissId = '', dismissReason = '', onDismiss, onDismissReason, onDismissConfirm, onDismissCancel }) {
+export function adminLeadsPage({ rows: list, reps: people, repId, now = new Date(), onPick, onAssign, onRefresh, onRetry, onSaveNote, refreshing, refreshedAt = null, invalidId = '', invalidReason = '', onInvalid, onInvalidReason, onInvalidConfirm, onInvalidCancel, dismissId = '', dismissReason = '', onDismiss, onDismissReason, onDismissConfirm, onDismissCancel }) {
   const page = h('div', { class: 'page', id: 'admin-leads-page' });
   page.append(h('div', { class: 'row between wrap gap' },
     h('h1', {}, 'Leads'),
-    h('button', { type: 'button', class: 'btn', id: 'admin-leads-refresh', disabled: refreshing ? true : null, onclick: onRefresh }, refreshing ? 'Refreshing…' : 'Refresh')));
+    refreshControl('admin-leads-refresh', refreshing, onRefresh)));
+  if (refreshedAt) page.append(h('p', { class: 'fine', id: 'admin-leads-refreshed' }, lastRefreshedLabel(refreshedAt)));
   page.append(h('p', { class: 'fine' }, 'Assign or move a lead with the boxes. That writes the HubSpot owner, texts the new rep, and starts their call clock. Leads stay here until the deposit is paid, the customer says no, or you mark the lead invalid or dismissed.'));
   page.append(leadCountRow(list, { showDismissed: true }));
   const board = (list || []).filter(isBoardLead);
@@ -453,22 +503,51 @@ async function confirmDismiss(row, reason, draw, reset) {
   draw();
 }
 
+function mineNew() {
+  const me = userId();
+  return byDue(rows.filter((row) => row.owner_id && row.owner_id === me && isNewLead(row)));
+}
+
+async function runRepRefresh(stillHere, count) {
+  const before = count();
+  const res = await refresh();
+  if (!stillHere()) return null;
+  if (res.error) {
+    toast(res.error);
+    return null;
+  }
+  toast(repRefreshMessage(before, count()));
+  return new Date();
+}
+
 export async function renderRep(root) {
   const gen = viewGen;
   let invalidId = '';
   let invalidReason = '';
+  let refreshing = false;
+  let refreshedAt = null;
   const draw = () => {
     if (gen !== viewGen) return;
-    const me = userId();
-    const mine = byDue(rows.filter((row) => row.owner_id && row.owner_id === me && isNewLead(row)));
     root.replaceChildren(repLeadsPage({
-      rows: mine,
+      rows: mineNew(),
+      refreshing,
+      refreshedAt,
+      waiting: waitingCount(),
+      showWaiting: isAdmin(),
       invalidId,
       invalidReason,
-      onOpen: (row) => {
-        if (row?.refresh) { refresh().then(draw); return; }
-        location.hash = '#/saved/leads/' + row.id;
+      onRefresh: async () => {
+        if (refreshing) return;
+        if (browserOffline()) { toast(OFFLINE_MESSAGE); return; }
+        refreshing = true;
+        draw();
+        const at = await runRepRefresh(() => gen === viewGen, () => mineNew().length);
+        refreshing = false;
+        if (gen !== viewGen) return;
+        if (at) refreshedAt = at;
+        draw();
       },
+      onOpen: (row) => { location.hash = '#/saved/leads/' + row.id; },
       onInvalid: (row) => { invalidId = row.id; invalidReason = ''; draw(); },
       onInvalidReason: (_row, label) => { invalidReason = invalidReason === label ? '' : label; draw(); },
       onInvalidCancel: () => { invalidId = ''; invalidReason = ''; draw(); },
@@ -489,21 +568,36 @@ export async function renderRep(root) {
   timer = window.setInterval(tickClocks, 1000);
 }
 
+function mineActive() {
+  const me = userId();
+  return byDue(rows.filter((row) => row.owner_id && row.owner_id === me && isActiveLead(row)));
+}
+
 export async function renderActive(root) {
   const gen = viewGen;
+  let refreshing = false;
+  let refreshedAt = null;
   const draw = () => {
     if (gen !== viewGen) return;
-    const me = userId();
-    const mine = byDue(rows.filter((row) => row.owner_id && row.owner_id === me && isActiveLead(row)));
     root.replaceChildren(repLeadsPage({
-      rows: mine,
+      rows: mineActive(),
       title: 'Active',
       tab: 'active',
       empty: 'No active leads. After you mark a lead Called, it shows up here until the deposit is paid or the customer says no.',
-      onOpen: (row) => {
-        if (row?.refresh) { refresh().then(draw); return; }
-        location.hash = '#/saved/leads/' + row.id;
+      refreshing,
+      refreshedAt,
+      onRefresh: async () => {
+        if (refreshing) return;
+        if (browserOffline()) { toast(OFFLINE_MESSAGE); return; }
+        refreshing = true;
+        draw();
+        const at = await runRepRefresh(() => gen === viewGen, () => mineActive().length);
+        refreshing = false;
+        if (gen !== viewGen) return;
+        if (at) refreshedAt = at;
+        draw();
       },
+      onOpen: (row) => { location.hash = '#/saved/leads/' + row.id; },
     }));
   };
   if (!loaded) {
@@ -646,6 +740,7 @@ export async function renderAdmin(root) {
     return;
   }
   let refreshing = false;
+  let refreshedAt = null;
   let invalidId = '';
   let invalidReason = '';
   let dismissId = '';
@@ -658,6 +753,7 @@ export async function renderAdmin(root) {
       reps,
       repId: repPick,
       refreshing,
+      refreshedAt,
       invalidId,
       invalidReason,
       dismissId,
@@ -672,13 +768,17 @@ export async function renderAdmin(root) {
       onDismissConfirm: (row, reason) => confirmDismiss(row, reason, draw, () => { dismissId = ''; dismissReason = ''; }),
       onPick: (id) => { repPick = id; draw(); },
       onRefresh: async () => {
+        if (refreshing) return;
         if (browserOffline()) { toast(OFFLINE_MESSAGE); return; }
         refreshing = true;
         draw();
         const hub = await leadAction('pull-unassigned', {});
-        await refresh();
+        const res = await refresh();
         refreshing = false;
-        toast(hub.ok ? 'Leads refreshed.' : (hub.error || 'HubSpot sync is not available yet.'));
+        if (!res.error) refreshedAt = new Date();
+        if (!hub.ok) toast(hub.error || 'HubSpot sync is not available yet.');
+        else if (res.error) toast(res.error);
+        else toast(adminRefreshMessage(hub.data));
         draw();
       },
       onAssign: async (row, rep) => {
