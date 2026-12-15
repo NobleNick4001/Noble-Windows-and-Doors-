@@ -45,6 +45,13 @@ export function toast(msg) {
   clearTimeout(toast._t); toast._t = setTimeout(() => t.classList.remove('show'), 2200);
 }
 
+export function dismissToast() {
+  const t = document.getElementById('toast');
+  if (!t) return;
+  clearTimeout(toast._t);
+  t.classList.remove('show');
+}
+
 // Keep the caret and scroll when a form is rebuilt. Safari scrolls to the top
 // and drops the keyboard if the focused input is destroyed.
 export function captureView() {
@@ -1252,6 +1259,7 @@ export const estimates = {
     delete c.hubspotDealId;
     delete c.hubspotChoice;
     delete c.hubspotPossibleMatch;
+    delete c.leadId;
     delete c.presentedAt;
     delete c.signedAt;
     delete c.sentAt;
