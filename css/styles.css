@@ -503,6 +503,9 @@ button.more-box:disabled{opacity:.55;cursor:not-allowed}
 .lead-person,.lead-person b,.lead-person p,.lead-person a,.pick .more-box,.sms pre{overflow-wrap:anywhere;word-break:break-word;min-width:0}
 .lead-link{display:flex;align-items:center;min-height:44px;padding:.35rem 0;color:var(--blue);font-weight:700;text-decoration:underline}
 .lead-call{width:100%;margin:.35rem 0}
+.spin{width:14px;height:14px;border:2px solid var(--line);border-top-color:var(--orange);border-radius:50%;display:inline-block;animation:nwd-spin .7s linear infinite;flex:none}
+@keyframes nwd-spin{to{transform:rotate(360deg)}}
+#unassigned-hint{margin:.2rem 0 .6rem}
 .pick .more-box{min-height:44px}
 #admin-leads-page .card,#new-leads-page .card,#lead-detail .card,#followups-page .card{min-width:0;max-width:100%}
 @media (max-width:760px){
