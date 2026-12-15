@@ -178,6 +178,12 @@ export async function makeContractPdf(model) {
     w.text('Windows', { size: 11, bold: true, gap: 2 });
     writeCompactWindows(w, model.lines);
   }
+  for (const mod of model.wallMods || []) {
+    if (!(Number(mod.amount) > 0)) continue;
+    w.text(mod.title || 'Wall Modification', { size: 11, bold: true, gap: 1 });
+    w.text(mod.description || '', { size: 9, gap: 1 });
+    w.text(fmt(mod.amount), { size: 11, bold: true, gap: 4 });
+  }
   row('Estimated completion date:', model.completionDate ? fdate(model.completionDate + 'T12:00:00') : '');
   (model.summary || []).forEach((line) => w.text(line.label + '  ' + rowAmountText(line), { size: 11, gap: line.note ? 1 : 1 }));
   (model.summary || []).filter((line) => line.note).forEach((line) => w.text(line.note, { size: 9, gap: 2 }));
@@ -627,6 +633,18 @@ export async function makeEstimatePdf(e, opts = {}) {
   headerRow();
 
   const items = (e.lines || []).map((line, i) => ({ n: i + 1, line, ...quoteLine(line, { ascii: true }) }));
+  for (const mod of e.wallMods || []) {
+    if (!(Number(mod.amount) > 0)) continue;
+    items.push({
+      n: items.length + 1,
+      location: '',
+      title: mod.title || 'Wall Modification',
+      details: [mod.description || ''],
+      size: '',
+      qty: 1,
+      price: Number(mod.amount) || 0,
+    });
+  }
   for (const item of items) item.drawing = await lineDrawingImage(item.line);
   (e.extras || []).forEach((extra) => {
     if (droppedExtra(extra) || !(Number(extra.amount) > 0)) return;

@@ -6,6 +6,7 @@ import { isMilgardDoorLine, doorColorLabel, PENDING_WINDOW_STYLES } from '../mil
 import { droppedExtra } from '../held-configs.js';
 import { doorInstallEditor, milgardLineEditor, ax650LineEditor } from './milgard-ui.js';
 import { prlLineEditor } from './prl-ui.js';
+import { WALL_STRUCTURAL, refreshWallMod, snapHalfFoot, wallModAmount, wallModRate, wallModText } from '../wall-mod.js';
 import { prlDescription, PRL_QUOTE_LABEL } from '../prl.js';
 import { ax650Description, ax650Model } from '../ax650.js';
 import { markPresented, preparePresented, applyHubspotChoice, userId, refreshEstimates, sendEstimateEmail, canSeeAllEstimates, isAdmin, markLost, markWon, reopenEstimate, recordAppointment, ensureRemote, flush, linkLeadEstimate } from '../cloud.js';
@@ -573,6 +574,8 @@ export function render(root) {
       ? 'Quantity starts at the window count and follows it until you change it. Promo codes do not apply.'
       : 'Optional. Promo codes do not apply to stucco repair.'));
   wrap.append(stuccoCard);
+  const wallEdit = wallModEditor(e, save, rerender, refreshTotals);
+  if (wallEdit) wrap.append(wallEdit);
 
   // job extras
   const ex = h('div', { class: 'card' }, h('h3', {}, 'Additional items'));
@@ -717,6 +720,55 @@ function overlaySheet(e) {
 function licenseLines(c) {
   return String(c?.license || '').split('\n').map((s) => s.trim()).filter(Boolean);
 }
+export function wallModView(rows) {
+  const list = (rows || []).filter((row) => Number(row.amount) > 0);
+  if (!list.length) return null;
+  return h('div', { id: 'wall-mod-lines' }, h('h3', {}, 'Wall modification'), ...list.map((row) => h('div', { class: 'card', id: 'wall-line-' + row.id },
+    h('div', { class: 'win-top' }, h('b', { class: 'win-title' }, row.title), h('b', { class: 'win-price' }, fmt(row.amount))),
+    h('p', { class: 'win-sub', id: 'wall-desc-' + row.id }, row.description))));
+}
+
+function wallModEditor(e, save, rerender, refreshTotals) {
+  e.wallMods ||= [];
+  if (!e.wallMods.length) return null;
+  const rate = wallModRate(data.install);
+  const card = h('div', { class: 'card', id: 'wall-mod-edit' }, h('h3', {}, 'Wall modification'));
+  e.wallMods.forEach((row, i) => {
+    const structural = row.kind === WALL_STRUCTURAL;
+    card.append(h('div', { class: 'card', id: 'wall-edit-' + row.id },
+      h('div', { class: 'row between gap wrap' },
+        h('b', {}, row.title),
+        h('button', { type: 'button', class: 'btn sm danger', id: 'wall-remove-' + row.id, onclick: () => { e.wallMods.splice(i, 1); save(); rerender(); } }, 'Remove')),
+      structural
+        ? h('label', { class: 'field' }, h('span', { class: 'lbl' }, 'Linear feet'), h('input', {
+          type: 'text', inputmode: 'decimal', id: 'wall-feet-' + row.id, value: row.feet ?? '', autocomplete: 'off',
+          oninput: (ev) => { row.feet = ev.target.value.replace(/[^0-9.]/g, ''); save(); },
+          onblur: (ev) => {
+            row.feet = snapHalfFoot(ev.target.value);
+            refreshWallMod(row, rate);
+            save();
+            rerender();
+          },
+        }))
+        : h('label', { class: 'field' }, h('span', { class: 'lbl' }, 'Price'), h('input', {
+          type: 'text', inputmode: 'decimal', id: 'wall-price-' + row.id, value: row.amount ?? '', autocomplete: 'off',
+          oninput: (ev) => {
+            row.amount = wallModAmount('nonstructural', 0, ev.target.value.replace(/[^0-9.]/g, ''), rate);
+            const copy = wallModText('nonstructural', 0);
+            row.title = copy.title;
+            save();
+            refreshTotals();
+          },
+        })),
+      h('label', { class: 'field' }, h('span', { class: 'lbl' }, 'Description'), h('textarea', {
+        id: 'wall-note-' + row.id, rows: '6',
+        oninput: (ev) => { row.description = ev.target.value; save(); },
+      }, row.description)),
+      h('p', { class: 'fine' }, fmt(row.amount))));
+  });
+  return card;
+}
+
 function estimateSheet(e) {
   const t = totals(e); const c = settings.company;
   const valid = new Date(e.created + (e.validDays || 30) * 86400000);
@@ -744,6 +796,8 @@ function estimateSheet(e) {
   if (t.percentDiscountAmount) foot.append(footLine(t.percentDiscountLabel, -t.percentDiscountAmount, { discount: true, id: 'sh-compact-percent' }));
   compact.append(foot);
   sheet.append(h('h3', {}, e.lines.some(isPrehungLine) ? 'Windows & doors' : 'Windows (materials, including glass)'), tw, compact);
+  const wallView = wallModView(e.wallMods);
+  if (wallView) sheet.append(wallView);
   if (e.lines.some((l) => l.pricePending)) sheet.append(h('p', { class: 'warn', id: 'sh-price-pending' }, 'Price pending is a placeholder. It is not a OneLink price and it is not included in the total.'));
   if (e.extras.length) {
     const tx = h('table', { class: 'sh-table' }); e.extras.forEach((x) => { if (droppedExtra(x) || !(Number(x.amount) > 0)) return; tx.append(h('tr', {}, h('td', {}, x.label), h('td', { class: 'r' }, fmt(Number(x.amount) || 0)))); });

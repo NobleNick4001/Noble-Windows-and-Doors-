@@ -1,6 +1,7 @@
 // Core helpers, data loading, settings, estimate store, pricing.
 import { isMilgardDoorLine, milgardQuote, doorColorLabel } from './milgard.js';
 import { droppedExtra, iwcColorHeld } from './held-configs.js';
+import { wallModTotal } from './wall-mod.js';
 import { isPrehungLine, pricePrehung, prehungCompactLine, prehungQuoteLine } from './prehung.js';
 import { isAx650Line, ax650Description, ax650Quote, ax650Install } from './ax650.js';
 import { isPrlLine, prlDescription, prlQuote, prlQuoteMessage, prlInstall, PRL_QUOTE_LABEL } from './prl.js';
@@ -1224,7 +1225,7 @@ export const estimates = {
   },
   blank() {
     return { id: uid(), number: this.nextNumber(), created: Date.now(), updated: Date.now(),
-      customer: { name: '', first: '', last: '', address: '', phone: '', email: '' }, lines: [], extras: [], stuccoRepair: { on: false, qty: null }, notes: '', promoCode: '', percentDiscount: 0, taxPct: settings.taxPct, validDays: settings.validDays, saved: false };
+      customer: { name: '', first: '', last: '', address: '', phone: '', email: '' }, lines: [], extras: [], wallMods: [], stuccoRepair: { on: false, qty: null }, notes: '', promoCode: '', percentDiscount: 0, taxPct: settings.taxPct, validDays: settings.validDays, saved: false };
   },
   // current draft: loaded or created on demand (not persisted until it has content)
   current() {
@@ -1240,7 +1241,7 @@ export const estimates = {
   persist() {
     const e = this._cur; if (!e) return;
     if (e.customer) syncCustomerName(e.customer);
-    const has = e.lines.length || (e.extras || []).length || e.stuccoRepair?.on || e.customer.name || e.customer.address || e.customer.phone || e.customer.email || e.notes || e.promoCode || Number(e.percentDiscount) > 0 || e.contract || (e.overlays || []).length;
+    const has = e.lines.length || (e.extras || []).length || (e.wallMods || []).length || e.stuccoRepair?.on || e.customer.name || e.customer.address || e.customer.phone || e.customer.email || e.notes || e.promoCode || Number(e.percentDiscount) > 0 || e.contract || (e.overlays || []).length;
     if (has || this.all()[e.id]) this.save(e);
   },
   duplicate(id) {
@@ -1352,6 +1353,10 @@ export function totals(e) {
   const addons = r2(lines.reduce((s, l) => s + addonUnit(l.install, l) * qtyOf(l), 0));
   const stucco = stuccoState(e);
   const extras = r2((e.extras || []).reduce((s, x) => s + (droppedExtra(x) ? 0 : (Number(x.amount) || 0)), 0));
+  const wall = wallModTotal(e?.wallMods);
+  const wallLines = (e?.wallMods || []).filter((row) => Number(row?.amount) > 0).map((row) => ({
+    id: 'wall-' + row.id, label: row.title || 'Wall Modification', amount: Number(row.amount) || 0,
+  }));
   const promoIn = promoResult(e, windows, install);
   let windowOff = promoIn.windowAmount;
   const laborOff = promoIn.laborAmount;
@@ -1384,11 +1389,11 @@ export function totals(e) {
     : `Additional discount (${percentDiscount}%)`;
   const taxable = Math.max(0, r2(afterPromo - percentDiscountAmount));
   const tax = r2(taxable * SALES_TAX_PCT / 100);
-  const subtotal = r2(windows + labor + extras + shipping - discount - percentDiscountAmount);
+  const subtotal = r2(windows + labor + extras + shipping + wall - discount - percentDiscountAmount);
   const materialsSub = r2(taxable + tax + shipping);
   const promo = { ...promoIn, windowAmount: windowOff, laborAmount: laborOff, amount: discount };
   return {
-    windows, install, addons, labor, shipping, stucco: stucco.total, stuccoName: stucco.name, stuccoQty: stucco.qty, stuccoUnit: stucco.unit, stuccoOn: stucco.on,
+    windows, install, addons, labor, shipping, wall, wallLines, stucco: stucco.total, stuccoName: stucco.name, stuccoQty: stucco.qty, stuccoUnit: stucco.unit, stuccoOn: stucco.on,
     extras, discount, discountLabel: promo.label, promo, percentDiscount, percentDiscountAmount, percentDiscountLabel,
     subtotal, materialsSub, taxable, tax, taxPct: SALES_TAX_PCT, total: r2(subtotal + tax),
     floorHit, floorMessage: floorHit ? FLOOR_MESSAGE : '',
@@ -1409,6 +1414,7 @@ export function quoteTotalRows(t) {
   if (materialOff) rows.push({ id: 'discount', label: t.discountLabel || 'Discount', amount: -materialOff, discount: true });
   if (t.percentDiscountAmount) rows.push({ id: 'percentDiscount', label: t.percentDiscountLabel || 'Additional discount', amount: -t.percentDiscountAmount, discount: true });
   rows.push({ id: 'install', label: 'Installation', amount: t.labor, strong: true });
+  for (const wall of t.wallLines || []) rows.push(wall);
   if (laborOff) rows.push({ id: 'laborDiscount', label: t.discountLabel || 'Discount', amount: -laborOff, discount: true });
   rows.push({ id: 'shipping', label: 'Shipping', amount: t.shipping });
   if (t.extras) rows.push({ id: 'extras', label: 'Additional items', amount: t.extras });
@@ -1435,6 +1441,7 @@ export function summaryLines(t, { includeMaterials = true } = {}) {
   if (t.discount) rows.push({ id: 'discount', label: t.discountLabel || 'Discount', amount: -t.discount, discount: true });
   if (t.percentDiscountAmount) rows.push({ id: 'percentDiscount', label: t.percentDiscountLabel || 'Additional discount', amount: -t.percentDiscountAmount, discount: true });
   rows.push({ id: 'install', label: 'Installation', amount: t.labor });
+  for (const wall of t.wallLines || []) rows.push(wall);
   rows.push({ id: 'shipping', label: 'Shipping & Handling', amount: t.shipping });
   if (t.extras) rows.push({ id: 'extras', label: 'Additional items', amount: t.extras });
   rows.push({ id: 'tax', label: `Sales Tax (${SALES_TAX_PCT}%)`, amount: t.tax });

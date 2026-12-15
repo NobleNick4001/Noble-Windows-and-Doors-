@@ -15,6 +15,7 @@
     {"id": "steelies", "name": "Steelies", "amount": 75, "placeholder": false}
   ],
   "stuccoRepair": {"id": "stucco-repair", "name": "Stucco repair & paint", "price": 650},
+  "wallModPerLf": 850,
   "doors": {
     "panels": {"2panel": 850, "3panel": 1050, "4panel": 1250},
     "tallOverInches": 84,
