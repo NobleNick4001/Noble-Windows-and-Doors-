@@ -1,4 +1,5 @@
 import { h, fmt, data, settings, estimates, toast, uid, totals, priceWindow, installUnit, quoteTotalRows, captureView, restoreView, linePriceText, rowAmountText, compactWindowLine } from '../core.js';
+import { WALL_NONSTRUCTURAL, WALL_STRUCTURAL, formatLf, makeWallMod, snapHalfFoot, wallModAmount, wallModRate } from '../wall-mod.js';
 import { prlQuote, prlLimits, prlQuoteMessage, PRL_QUOTE_LABEL } from '../prl.js';
 import { drawingEl } from '../drawings.js';
 import { icon } from '../icons.js';
@@ -153,6 +154,56 @@ export function prlLineEditor(line, onChange, idp = 'prl-') {
     h('p', { class: 'fine', id: idp + 'limits' }, prlLimits(data.prl, line)?.text || ''));
 }
 
+function wallModSection(calc, persist) {
+  const mod = calc.wallMod;
+  const structural = mod.kind !== WALL_NONSTRUCTURAL;
+  const rate = wallModRate(data.install);
+  const feet = snapHalfFoot(mod.feet);
+  const amount = wallModAmount(structural ? WALL_STRUCTURAL : WALL_NONSTRUCTURAL, feet, mod.price, rate);
+  const pick = (kind) => {
+    mod.kind = kind;
+    persist();
+    const root = document.getElementById('wall-mod');
+    if (root) root.replaceWith(wallModSection(calc, persist));
+  };
+  return h('div', { class: 'card', id: 'wall-mod' },
+    h('h3', {}, 'Wall modification'),
+    h('div', { class: 'labor-boxes', id: 'wall-mod-kind' },
+      h('button', {
+        type: 'button', class: 'labor-box' + (structural ? ' on' : ''), id: 'wall-mod-structural',
+        onclick: () => pick(WALL_STRUCTURAL),
+      }, 'Structural'),
+      h('button', {
+        type: 'button', class: 'labor-box' + (structural ? '' : ' on'), id: 'wall-mod-nonstructural',
+        onclick: () => pick(WALL_NONSTRUCTURAL),
+      }, 'Non-structural')),
+    structural
+      ? h('label', { class: 'field' }, h('span', { class: 'lbl' }, 'Linear feet'), h('input', {
+        type: 'text', inputmode: 'decimal', id: 'wall-mod-feet', value: mod.feet ?? '', placeholder: '0',
+        autocomplete: 'off',
+        oninput: (ev) => {
+          mod.feet = ev.target.value.replace(/[^0-9.]/g, '');
+          persist();
+          const total = document.getElementById('wall-mod-total');
+          const lf = snapHalfFoot(mod.feet);
+          if (total) total.textContent = lf > 0 ? `${formatLf(lf)} ln ft · ${fmt(wallModAmount(WALL_STRUCTURAL, lf, 0, rate))}` : '';
+        },
+      }))
+      : h('label', { class: 'field' }, h('span', { class: 'lbl' }, 'Price'), h('input', {
+        type: 'text', inputmode: 'decimal', id: 'wall-mod-price', value: mod.price ?? '', placeholder: '0',
+        autocomplete: 'off',
+        oninput: (ev) => {
+          mod.price = ev.target.value.replace(/[^0-9.]/g, '');
+          persist();
+          const total = document.getElementById('wall-mod-total');
+          const n = wallModAmount(WALL_NONSTRUCTURAL, 0, mod.price, rate);
+          if (total) total.textContent = n > 0 ? fmt(n) : '';
+        },
+      })),
+    h('p', { class: 'fine', id: 'wall-mod-total' }, amount > 0 ? (structural ? `${formatLf(feet)} ln ft · ${fmt(amount)}` : fmt(amount)) : 'Added as its own line. Not part of the door installation.'),
+    h('p', { class: 'fine' }, structural ? `$${rate} per linear foot. Half-foot steps.` : 'Type the price for this opening.'));
+}
+
 function quoteText(l) {
   return compactWindowLine(l).title;
 }
@@ -161,6 +212,7 @@ export function renderPrl(root, { calc, persist, rerender }) {
   const view = captureView();
   calc.prl = prlChoices(calc);
   if (!calc.install) calc.install = { type: 'prl', surcharges: [] };
+  calc.wallMod ||= { kind: WALL_STRUCTURAL, feet: '', price: '' };
   const wrap = h('div', { class: 'page calc calc-milgard' });
   wrap.append(h('h1', {}, 'Price Calculator'));
   wrap.append(h('div', { class: 'tabs seg' }, ...data.rates.brands.map((b) => h('button', {
@@ -209,6 +261,7 @@ export function renderPrl(root, { calc, persist, rerender }) {
     type: 'text', inputmode: 'numeric', pattern: '[0-9]*', id: 'in-q', value: calc.qty || 1,
     oninput: (e) => { calc.qty = e.target.value.replace(/[^0-9]/g, ''); persist(); update(); },
   })));
+  left.append(wallModSection(calc, persist));
   left.append(h('h3', {}, 'Installation'));
   left.append(h('div', { class: 'labor-boxes' }, installEl));
 
@@ -310,6 +363,11 @@ export function renderPrl(root, { calc, persist, rerender }) {
       unavailable: false, quoteRequired: false, unpriced: false,
       install: line.install, installUnit: installUnit(line.install, line),
     });
+    const mod = makeWallMod({ ...calc.wallMod, rate: wallModRate(data.install), id: uid() });
+    if (mod) {
+      e.wallMods ||= [];
+      e.wallMods.push(mod);
+    }
     estimates.persist();
     calc.w = '';
     calc.h = '';

@@ -49,7 +49,7 @@ const contract = readFileSync(new URL('../js/pages/contract.js', import.meta.url
 has(contract, 'Includes stucco repair for', 'the agreement names stucco repair');
 lacks(contract, 'and paint', 'the agreement does not add paint to stucco repair');
 lacks(contract, 'Does not include paint.', 'the agreement no longer talks about paint in this sentence');
-has(readFileSync(new URL('../sw.js', import.meta.url), 'utf8'), "const CACHE = 'nwd-sales-v99-stucco-label'", 'service worker cache was bumped');
+has(readFileSync(new URL('../sw.js', import.meta.url), 'utf8'), "const CACHE = 'nwd-sales-v100-wall-mod'", 'service worker cache was bumped');
 
 if (process.exitCode) console.error('stucco check failed');
 else console.log('stucco check ok');
