@@ -1,4 +1,4 @@
-import { h, fmt, esc, data, settings, typeName, colorById, brandById, priceWindow, installUnit, addonNames, installLabel, defaultInstall, estimates, totals, summaryLines, stuccoState, windowCount, findPromo, parsePercentDiscount, toast, uid, lineOptionNames, compactWindowLine, windowSections, needsFrameWarning, FRAME_TYPE_WARNING, browserOffline, OFFLINE_MESSAGE, captureView, restoreView, linePriceText, PRICE_PENDING_LABEL, seriesColorIds, sizeLimitText, isIntegralType, FLUSH_FIN_NOTE, isPrehungLine, isAx650Line, isPrlLine, rowAmountText, syncCustomerName, joinCustomerName, lineFeatures, marginProfile } from '../core.js';
+import { h, fmt, esc, data, settings, typeName, colorById, brandById, priceWindow, installUnit, addonNames, installLabel, defaultInstall, estimates, totals, summaryLines, stuccoState, windowCount, lineIncludesStuccoRepair, findPromo, parsePercentDiscount, toast, uid, lineOptionNames, compactWindowLine, windowSections, needsFrameWarning, FRAME_TYPE_WARNING, browserOffline, OFFLINE_MESSAGE, captureView, restoreView, linePriceText, PRICE_PENDING_LABEL, seriesColorIds, sizeLimitText, isIntegralType, FLUSH_FIN_NOTE, isPrehungLine, isAx650Line, isPrlLine, rowAmountText, syncCustomerName, joinCustomerName, lineFeatures, marginProfile } from '../core.js';
 import { mineTabs } from '../mine-tabs.js';
 import { prehungEstimateRow } from './prehung-ui.js';
 import { prehungSizeText, prehungSummary, migratePrehungEstimate } from '../prehung.js';
@@ -96,12 +96,12 @@ function lineFlags(l) {
   if ((l.addons || []).includes('flush_fin_trim')) flags.push(h('div', { class: 'note flush-fin-note', id: 'flush-fin-' + (l.id || 'line') }, FLUSH_FIN_NOTE));
   return flags;
 }
-export function compactWindowList(lines, { always = false, id = 'compact-windows' } = {}) {
+export function compactWindowList(lines, { always = false, id = 'compact-windows', estimate = null } = {}) {
   const root = h('div', { class: 'sh-compact' + (always ? ' always' : ''), id });
   for (const section of windowSections(lines)) {
     root.append(h('div', { class: 'sh-brand' }, section.brandName));
     for (const l of section.lines) {
-      const row = compactWindowLine(l);
+      const row = compactWindowLine(l, { estimate });
       root.append(h('div', { class: 'win-card' },
         drawingEl(l, 'win-drawing', { boxW: 132, boxH: 112 }),
         h('div', { class: 'win-copy' },
@@ -551,7 +551,7 @@ export function render(root) {
     h('a', { class: 'btn', href: '#/doors' }, '+ Add prehung door')));
   wrap.append(lines);
 
-  const stDef = data.install.stuccoRepair || { name: 'Stucco repair & paint', price: 650 };
+  const stDef = data.install.stuccoRepair || { name: 'Stucco repair', price: 650 };
   const stNow = stuccoState(e);
   function syncStuccoQty() {
     if (!e.stuccoRepair.on || e.stuccoRepair.qty != null) return;
@@ -730,13 +730,13 @@ function estimateSheet(e) {
   const tb = h('tbody'); e.lines.forEach((l) => {
     const door = isPrehungLine(l);
     const detail = door ? prehungSummary(data.prehung, l).detail : '';
-    tb.append(h('tr', {}, h('td', {}, h('b', {}, l.label)), h('td', {}, drawingEl(l, 'sheet-drawing', { boxW: 150, boxH: 128 }), lineDesc(l), door && detail ? h('div', { class: 'fine' }, detail) : null, !door && optNames(l).length ? h('div', { class: 'fine' }, optNames(l).join(', ')) : null, featureList(lineFeatures(l)), l.pricePending ? h('div', { class: 'fine' }, PRICE_PENDING_LABEL + ' — not a OneLink price') : null, l.sizeError ? h('div', { class: 'warn' }, l.sizeError) : null, ...lineFlags(l)), h('td', {}, door ? prehungSizeText(data.prehung, l) : (isAx650Line(l) ? ax650Description(data.ax650, l).size : `${l.w}" × ${l.h}"`)), h('td', { class: 'r' }, l.qty), h('td', { class: 'r' }, l.quoteRequired ? PRL_QUOTE_LABEL : (l.unavailable ? 'Not available' : (l.pricePending ? PRICE_PENDING_LABEL : (l.unpriced ? 'Not priced' : fmt(l.unit))))), h('td', { class: 'r' }, linePriceText(l))));
+    tb.append(h('tr', {}, h('td', {}, h('b', {}, l.label)), h('td', {}, drawingEl(l, 'sheet-drawing', { boxW: 150, boxH: 128 }), lineDesc(l), door && detail ? h('div', { class: 'fine' }, detail) : null, !door && optNames(l).length ? h('div', { class: 'fine' }, optNames(l).join(', ')) : null, lineIncludesStuccoRepair(e, l) ? h('div', { class: 'fine', id: 'stucco-note-' + (l.id || 'line') }, 'Includes stucco repair') : null, featureList(lineFeatures(l)), l.pricePending ? h('div', { class: 'fine' }, PRICE_PENDING_LABEL + ' — not a OneLink price') : null, l.sizeError ? h('div', { class: 'warn' }, l.sizeError) : null, ...lineFlags(l)), h('td', {}, door ? prehungSizeText(data.prehung, l) : (isAx650Line(l) ? ax650Description(data.ax650, l).size : `${l.w}" × ${l.h}"`)), h('td', { class: 'r' }, l.qty), h('td', { class: 'r' }, l.quoteRequired ? PRL_QUOTE_LABEL : (l.unavailable ? 'Not available' : (l.pricePending ? PRICE_PENDING_LABEL : (l.unpriced ? 'Not priced' : fmt(l.unit))))), h('td', { class: 'r' }, linePriceText(l))));
   });
   tb.append(h('tr', { class: 'sub' }, h('td', { colspan: 5, class: 'r' }, 'Windows subtotal'), h('td', { class: 'r' }, fmt(t.windows))));
   if (t.promo?.windowAmount) tb.append(h('tr', { class: 'sub discount', id: 'sh-discount' }, h('td', { colspan: 5, class: 'r' }, t.discountLabel), h('td', { class: 'r' }, fmt(-t.promo.windowAmount))));
   if (t.percentDiscountAmount) tb.append(h('tr', { class: 'sub discount', id: 'sh-percent-discount-row' }, h('td', { colspan: 5, class: 'r' }, t.percentDiscountLabel), h('td', { class: 'r' }, fmt(-t.percentDiscountAmount))));
   tw.append(tb);
-  const compact = compactWindowList(e.lines, { id: 'sh-compact' });
+  const compact = compactWindowList(e.lines, { id: 'sh-compact', estimate: e });
   const foot = h('div', { class: 'win-foot' });
   const footLine = (label, amount, extra = {}) => h('div', { class: 'win-top' + (extra.discount ? ' discount' : ''), id: extra.id || null }, h('span', {}, label), h('b', {}, fmt(amount)));
   foot.append(footLine('Windows subtotal', t.windows, { id: 'sh-compact-windows' }));

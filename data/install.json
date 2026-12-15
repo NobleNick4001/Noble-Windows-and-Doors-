@@ -8,13 +8,13 @@
     {"id": "custom", "name": "Custom", "price": 0, "placeholder": false, "custom": true}
   ],
   "surcharges": [
-    {"id": "stucco-repair", "name": "Stucco repair & paint", "amount": 650, "placeholder": false},
+    {"id": "stucco-repair", "name": "Stucco repair", "amount": 650, "placeholder": false},
     {"id": "oversize", "name": "Large unit", "amount": 85, "placeholder": false},
     {"id": "second-story", "name": "Two-story", "amount": 75, "placeholder": false},
     {"id": "difficult-access", "name": "Hard access", "amount": 75, "placeholder": false},
     {"id": "steelies", "name": "Steelies", "amount": 75, "placeholder": false}
   ],
-  "stuccoRepair": {"id": "stucco-repair", "name": "Stucco repair & paint", "price": 650},
+  "stuccoRepair": {"id": "stucco-repair", "name": "Stucco repair", "price": 650},
   "doors": {
     "panels": {"2panel": 850, "3panel": 1050, "4panel": 1250},
     "tallOverInches": 84,

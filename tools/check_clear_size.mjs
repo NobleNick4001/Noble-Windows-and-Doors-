@@ -44,7 +44,7 @@ has(doors, "draft.widthId = ''", 'a door add clears the width');
 has(doors, "toast('Added to quote')", 'a door add says Added to quote');
 lacks(doors, 'sheet.style', 'a door add does not change the style');
 
-has(read('../sw.js'), "const CACHE = 'nwd-sales-v98-clear-measurements'", 'service worker cache was bumped');
+has(read('../sw.js'), "const CACHE = 'nwd-sales-v99-stucco-label'", 'service worker cache was bumped');
 
 if (process.exitCode) console.error('clear size check failed');
 else console.log('clear size check ok');

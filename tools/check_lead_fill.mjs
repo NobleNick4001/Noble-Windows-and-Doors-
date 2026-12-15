@@ -82,7 +82,7 @@ has(page, "placeholder: 'Name, phone or city'", 'the lead search uses the same k
 has(page, "type: 'text', id: 'lead-pick-search'", 'the lead search is a text field, not an unstyled search box');
 has(page, 'linkLeadEstimate', 'choosing a lead uses the existing link');
 has(leadsPage, 'Start estimate', 'a lead card can start the estimate');
-has(sw, "const CACHE = 'nwd-sales-v98-clear-measurements'", 'service worker cache was bumped');
+has(sw, "const CACHE = 'nwd-sales-v99-stucco-label'", 'service worker cache was bumped');
 has(sw, 'js/lead-fill.js', 'the autofill module is cached');
 
 if (process.exitCode) console.error('lead fill check failed');
