@@ -47,6 +47,9 @@ eq(logged.due, '2026-11-20T00:00:00.000Z', 'Monday log is due Thursday 5pm Phoen
 eq(repeatFollowUpDue(new Date(logged.due)), '2026-11-25T00:00:00.000Z', 'the follow-up after that is another 3 business days');
 eq(logged.sale, null, 'still deciding is not a sale');
 eq(loggedFollowUpNote({ type: 'Call', note: 'Left a message about the slider', at: loggedAt }), 'Last time: Call, Nov 16: Left a message about the slider', 'the next card shows the type, date, and note');
+const phoenixEvening = new Date('2026-12-15T01:52:00.000Z');
+eq(phoenixEvening.toISOString().slice(0, 10), '2026-12-15', 'the UTC date of 6:52 PM Phoenix is the next day');
+eq(loggedFollowUpNote({ type: 'Call', note: 'Left a message about the slider', at: phoenixEvening }), 'Last time: Call, Dec 14: Left a message about the slider', 'a log at 6:52 PM Phoenix shows Dec 14, not the UTC date');
 const depositLog = logFollowUpPlan({ outcome: 'Deposit paid', hasOpen: true, estimate: { status: 'signed' }, at: loggedAt });
 eq(depositLog.scheduleNext, false, 'a deposit does not schedule another follow-up');
 eq(depositLog.sale, 'deposit', 'deposit paid uses the sale flow');

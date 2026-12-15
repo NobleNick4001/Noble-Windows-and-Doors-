@@ -71,12 +71,17 @@ export function nextFollowUpAfterDone(estimate, completedAt = new Date()) {
 export const LOG_FOLLOW_UP_TYPES = Object.freeze(['Call', 'Text', 'Email', 'Voicemail', 'In person']);
 export const LOG_FOLLOW_UP_OUTCOMES = Object.freeze(['Still deciding', 'Deposit paid', 'Said no']);
 
+const PHOENIX_MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+// Calendar day in Phoenix. Do not read the UTC date off an ISO string:
+// 6:52 PM Phoenix is already the next day in UTC.
+export function phoenixDayLabel(at = new Date()) {
+  const p = phoenixParts(at);
+  return `${PHOENIX_MONTHS[p.month]} ${p.day}`;
+}
+
 export function loggedFollowUpNote({ type, note, at = new Date() }) {
-  const when = new Intl.DateTimeFormat('en-US', {
-    timeZone: 'America/Phoenix',
-    month: 'short',
-    day: 'numeric',
-  }).format(new Date(at));
+  const when = phoenixDayLabel(at);
   const clean = String(note || '').replace(/\s+/g, ' ').trim();
   const head = `Last time: ${type}, ${when}`;
   return clean ? `${head}: ${clean}` : head;
