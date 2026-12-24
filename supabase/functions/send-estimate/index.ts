@@ -124,6 +124,7 @@ Deno.serve(async (req) => {
     number,
     total: estimate.total_amount,
     depositPct: 60,
+    lines: Array.isArray(doc.lines) ? doc.lines : [],
   });
   const filename = safeFilename(number);
 

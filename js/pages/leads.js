@@ -1,11 +1,14 @@
-import { h, toast, estimates, splitCustomerName, browserOffline, OFFLINE_MESSAGE } from '../core.js';
+import { h, toast, estimates, browserOffline, OFFLINE_MESSAGE } from '../core.js';
 import { mineTabs } from '../mine-tabs.js';
 import { registerAttention } from '../attention.js';
 import {
   isAdmin, userId, ensureRemote, flush,
-  loadLeads, loadLeadReps, markLeadCalled, setLeadAppointment, linkLeadEstimate,
-  markLeadLost, dismissLead, leadAction, markWon, markLost,
+  loadLeads, loadLeadReps, loadRoster, markLeadCalled, setLeadAppointment, linkLeadEstimate,
+  markLeadLost, dismissLead, leadAction, markWon, markLost, logHubspotNote,
 } from '../cloud.js';
+import { sourceLabel, stageLabel, repBlockReason, isNewLead, isActiveLead, isBoardLead, lastTouch } from '../lead-labels.js';
+import { logFollowUpPanel, submitLogFollowUp } from '../log-followup.js';
+import { applyLeadFill, pickerLeads } from '../lead-fill.js';
 import { assignmentText, overdueText } from '../../supabase/functions/_shared/quo.js';
 import { leadCallPlan } from '../../supabase/functions/_shared/lead-clock.js';
 import { INVALID_LEAD_REASONS } from '../../supabase/functions/_shared/lead-invalid.js';
@@ -60,6 +63,51 @@ export async function refresh() {
   if (!res.error) rows = res.rows || [];
   window.dispatchEvent(new Event('nwd-leads'));
   return res;
+}
+
+const NEW_LEADS_EMPTY = 'New leads come in automatically every 5 minutes during business hours. Your manager assigns them to you.';
+
+export function repRefreshMessage(before, after) {
+  const prev = Number(before) || 0;
+  const next = Number(after) || 0;
+  const added = next - prev;
+  if (added > 0) return added === 1 ? '1 new' : `${added} new`;
+  return `Up to date · ${next} ${next === 1 ? 'lead' : 'leads'}`;
+}
+
+export function adminRefreshMessage(data) {
+  const pull = data && typeof data.pull === 'object' && data.pull ? data.pull : data;
+  const imported = Number(pull?.imported);
+  if (!Number.isFinite(imported)) return 'Leads refreshed.';
+  if (imported > 0) return `Leads refreshed · ${imported} new`;
+  return 'No new leads';
+}
+
+export function lastRefreshedLabel(at = new Date()) {
+  const when = new Intl.DateTimeFormat('en-US', {
+    timeZone: 'America/Phoenix',
+    hour: 'numeric',
+    minute: '2-digit',
+  }).format(new Date(at));
+  return `Last refreshed ${when}`;
+}
+
+export function unassignedHintLabel(count) {
+  const n = Number(count) || 0;
+  return `${n} ${n === 1 ? 'unassigned lead' : 'unassigned leads'} waiting on the Leads tab`;
+}
+
+function refreshControl(id, refreshing, onClick) {
+  return h('button', {
+    type: 'button',
+    class: 'btn',
+    id,
+    disabled: refreshing ? true : null,
+    'aria-busy': refreshing ? 'true' : 'false',
+    onclick: onClick,
+  },
+    refreshing ? h('span', { class: 'spin', 'aria-hidden': 'true' }) : null,
+    refreshing ? 'Refreshing…' : 'Refresh');
 }
 
 export function dueClock(dueAt, now = new Date()) {
@@ -169,7 +217,7 @@ function personLine(row) {
   return h('div', { class: 'lead-person' },
     h('div', { class: 'row between gap wrap' },
       h('b', {}, row.name || 'Customer'),
-      row.source ? h('span', { class: 'pill ph' }, row.source) : null),
+      row.source ? h('span', { class: 'pill ph' }, sourceLabel(row.source)) : null),
     call ? h('a', { class: 'lead-link', id: 'lead-phone-' + row.id, href: call }, row.phone) : h('p', { class: 'muted' }, 'No phone yet'),
     row.email ? h('p', { class: 'muted lead-email' }, row.email) : null,
     maps ? h('a', { class: 'lead-link', id: 'lead-map-' + row.id, href: maps }, row.address) : null,
@@ -182,15 +230,23 @@ function callButton(row, id) {
   return h('a', { class: 'btn primary xl lead-call', id, href: call }, 'Call');
 }
 
-export function repLeadsPage({ rows: list, now = new Date(), onOpen, invalidId = '', invalidReason = '', onInvalid, onInvalidReason, onInvalidConfirm, onInvalidCancel }) {
-  const page = h('div', { class: 'page', id: 'new-leads-page' }, mineTabs('leads'));
+export function leadsForEstimate() {
+  return pickerLeads(rows, { userId: userId(), admin: isAdmin() });
+}
+
+export function repLeadsPage({ rows: list, now = new Date(), title = 'New Leads', tab = 'leads', empty = NEW_LEADS_EMPTY, refreshing = false, refreshedAt = null, waiting = 0, showWaiting = false, onRefresh, onOpen, onStart, invalidId = '', invalidReason = '', onInvalid, onInvalidReason, onInvalidConfirm, onInvalidCancel }) {
+  const page = h('div', { class: 'page', id: tab === 'active' ? 'active-leads-page' : 'new-leads-page' }, mineTabs(tab));
   page.append(h('div', { class: 'row between wrap gap' },
-    h('h1', {}, 'New Leads'),
-    h('button', { type: 'button', class: 'btn', id: 'leads-refresh', onclick: () => onOpen?.({ refresh: true }) }, 'Refresh')));
+    h('h1', {}, title),
+    refreshControl('leads-refresh', refreshing, onRefresh)));
+  if (refreshedAt) page.append(h('p', { class: 'fine', id: 'leads-refreshed' }, lastRefreshedLabel(refreshedAt)));
+  if (showWaiting && waiting > 0) {
+    page.append(h('a', { class: 'more-box', id: 'unassigned-hint', href: '#/leads' }, h('b', {}, unassignedHintLabel(waiting))));
+  }
   page.append(leadCountRow(list));
-  const open = (list || []).filter(isListedLead);
+  const open = list || [];
   if (!open.length) {
-    page.append(h('div', { class: 'card', id: 'leads-empty' }, h('p', {}, 'No new leads. Assigned leads show up here.')));
+    page.append(h('div', { class: 'card', id: 'leads-empty' }, h('p', {}, empty)));
     return page;
   }
   const grid = h('div', { class: 'lead-split', id: 'new-leads-list' });
@@ -198,10 +254,11 @@ export function repLeadsPage({ rows: list, now = new Date(), onOpen, invalidId =
     grid.append(h('div', { class: 'card lead-card', id: 'lead-card-' + row.id },
       personLine(row),
       row.call_due_at && row.stage === 'new' && !row.called_at ? slaBox(row, now) : h('p', { class: 'fine' }, stageWord(row)),
-      callButton(row, 'lead-call-' + row.id),
       h('div', { class: 'row gap wrap' },
         h('button', { type: 'button', class: 'btn', id: 'lead-open-' + row.id, onclick: () => onOpen?.(row) }, 'Open'),
-        invalidId === row.id ? null : h('button', { type: 'button', class: 'btn', id: 'invalid-lead-' + row.id, onclick: () => onInvalid?.(row) }, 'Mark invalid')),
+        h('button', { type: 'button', class: 'btn', id: 'lead-start-' + row.id, onclick: () => onStart?.(row) }, 'Start estimate'),
+        onInvalid && invalidId !== row.id ? h('button', { type: 'button', class: 'btn', id: 'invalid-lead-' + row.id, onclick: () => onInvalid(row) }, 'Mark invalid') : null),
+      callButton(row, 'lead-call-' + row.id),
       invalidId === row.id ? invalidPanel(row, invalidReason, { onInvalidReason, onInvalidConfirm, onInvalidCancel }) : null));
   });
   page.append(grid);
@@ -210,100 +267,157 @@ export function repLeadsPage({ rows: list, now = new Date(), onOpen, invalidId =
 
 function stageWord(row) {
   if (row.stage === 'appointment' && row.appointment_at) return 'Appointment ' + dueWhen(row.appointment_at);
-  if (row.stage === 'called') return 'Called';
-  if (row.stage === 'follow_up') return 'Follow-up';
-  if (row.stage === 'presented') return 'Presented';
-  return row.stage || '';
+  return stageLabel(row.stage);
 }
 
-export function adminLeadsPage({ rows: list, reps: people, repId, now = new Date(), onPick, onAssign, onRefresh, onRetry, refreshing, invalidId = '', invalidReason = '', onInvalid, onInvalidReason, onInvalidConfirm, onInvalidCancel, dismissId = '', dismissReason = '', onDismiss, onDismissReason, onDismissConfirm, onDismissCancel }) {
+function touchLine(row) {
+  const touch = lastTouch(row);
+  if (!touch) return null;
+  return h('p', { class: 'fine', id: 'last-touch-' + row.id }, 'Last touch: ' + touch[0] + ' ' + dueWhen(touch[1]));
+}
+
+function noteForm(row, onSave) {
+  return h('form', {
+    class: 'lead-note',
+    id: 'lead-note-' + row.id,
+    onsubmit: async (ev) => {
+      ev.preventDefault();
+      const field = ev.target.querySelector('textarea');
+      const text = String(field?.value || '').trim();
+      if (!text) return;
+      const btn = ev.target.querySelector('button');
+      if (btn) btn.disabled = true;
+      await onSave?.(row, text);
+      if (btn) btn.disabled = false;
+    },
+  },
+    h('label', { class: 'field' }, h('span', { class: 'lbl' }, 'Note'),
+      h('textarea', { id: 'note-' + row.id, rows: '3', placeholder: 'What did they say?' })),
+    h('button', { type: 'submit', class: 'btn', id: 'save-note-' + row.id }, 'Save note'));
+}
+
+function assignBoxes(row, people, repId, onPick) {
+  const boxes = [];
+  if (row.owner_id) {
+    boxes.push(h('button', {
+      type: 'button',
+      class: 'more-box' + (repId === 'waiting' ? ' on' : ''),
+      id: 'pick-' + row.id + '-waiting',
+      onclick: () => onPick?.('waiting'),
+    }, h('b', {}, 'Waiting'), h('span', {}, 'Take the rep off')));
+  }
+  for (const person of people || []) {
+    if (person.role !== 'sales' && person.role !== 'admin') continue;
+    const reason = repBlockReason(person);
+    const ready = !reason && person.id;
+    boxes.push(h('button', {
+      type: 'button',
+      class: 'more-box' + (ready && person.id === repId ? ' on' : ''),
+      id: 'pick-' + row.id + '-' + String(person.id || person.email || 'rep').replace(/[^a-z0-9]+/gi, '-'),
+      disabled: ready ? null : true,
+      onclick: () => onPick?.(person.id),
+    }, h('b', {}, person.full_name || person.email || 'Rep'), h('span', {}, reason || person.phone || 'Ready')));
+  }
+  return h('div', { class: 'pick', id: 'assign-picks-' + row.id }, ...boxes);
+}
+
+export function adminLeadsPage({ rows: list, reps: people, repId, now = new Date(), onPick, onAssign, onRefresh, onRetry, onSaveNote, refreshing, refreshedAt = null, invalidId = '', invalidReason = '', onInvalid, onInvalidReason, onInvalidConfirm, onInvalidCancel, dismissId = '', dismissReason = '', onDismiss, onDismissReason, onDismissConfirm, onDismissCancel }) {
   const page = h('div', { class: 'page', id: 'admin-leads-page' });
   page.append(h('div', { class: 'row between wrap gap' },
     h('h1', {}, 'Leads'),
-    h('button', { type: 'button', class: 'btn', id: 'admin-leads-refresh', disabled: refreshing ? true : null, onclick: onRefresh }, refreshing ? 'Refreshing…' : 'Refresh')));
-  page.append(h('p', { class: 'fine' }, 'Assign writes the HubSpot owner, then texts the rep from the company Quo line. The deadline uses Phoenix business hours.'));
+    refreshControl('admin-leads-refresh', refreshing, onRefresh)));
+  if (refreshedAt) page.append(h('p', { class: 'fine', id: 'admin-leads-refreshed' }, lastRefreshedLabel(refreshedAt)));
+  page.append(h('p', { class: 'fine' }, 'Assign or move a lead with the boxes. That writes the HubSpot owner, texts the new rep, and starts their call clock. Leads stay here until the deposit is paid, the customer says no, or you mark the lead invalid or dismissed.'));
   page.append(leadCountRow(list, { showDismissed: true }));
-  const queue = (list || []).filter((row) => isListedLead(row) && (!row.owner_id || (row.stage === 'new' && !row.called_at)));
-  queue.sort((a, b) => {
-    const rank = (row) => {
-      if (!row.owner_id) return 0;
-      if (row.call_due_at && new Date(row.call_due_at).getTime() < now.getTime()) return 1;
-      return 2;
-    };
-    return rank(a) - rank(b);
-  });
-  if (!queue.length) page.append(h('div', { class: 'card' }, h('p', {}, 'No leads waiting. Refresh pulls new ones from HubSpot.')));
-  const chosen = (people || []).find((person) => person.id === repId);
-  queue.forEach((row) => {
-    const overdue = row.owner_id && row.call_due_at && new Date(row.call_due_at).getTime() < now.getTime();
+  const board = (list || []).filter(isBoardLead);
+  const waiting = board.filter((row) => !row.owner_id);
+  const byRep = new Map();
+  for (const row of board) {
+    if (!row.owner_id) continue;
+    if (!byRep.has(row.owner_id)) byRep.set(row.owner_id, []);
+    byRep.get(row.owner_id).push(row);
+  }
+  const chosen = repId === 'waiting' ? null : (people || []).find((person) => person.id === repId);
+  const paintGroup = (title, rows) => {
+    page.append(h('h2', { id: 'lead-group-' + String(title).toLowerCase().replace(/[^a-z0-9]+/g, '-') }, title));
+    if (!rows.length) {
+      page.append(h('p', { class: 'fine' }, 'None right now.'));
+      return;
+    }
+    rows.forEach((row) => page.append(adminCard(row)));
+  };
+  const adminCard = (row) => {
+    const overdue = row.owner_id && row.stage === 'new' && !row.called_at && row.call_due_at && new Date(row.call_due_at).getTime() < now.getTime();
     const card = h('div', { class: 'card', id: 'admin-lead-' + row.id }, personLine(row));
-    const confirmingInvalid = invalidId === row.id;
-    const confirmingDismiss = !row.owner_id && dismissId === row.id;
-    if (confirmingInvalid) {
+    if (invalidId === row.id) {
       card.append(invalidPanel(row, invalidReason, { onInvalidReason, onInvalidConfirm, onInvalidCancel }));
-      page.append(card);
-      return;
+      return card;
     }
-    if (confirmingDismiss) {
+    if (!row.owner_id && dismissId === row.id) {
       card.append(dismissPanel(row, dismissReason, { onDismissReason, onDismissConfirm, onDismissCancel }));
-      page.append(card);
-      return;
+      return card;
     }
+    const showClock = row.stage === 'new' && !row.called_at && row.call_due_at;
+    card.append(h('p', { class: 'fine' }, stageWord(row)));
+    if (showClock) card.append(slaBox(row, now));
+    else card.append(touchLine(row));
     card.append(callButton(row, 'admin-call-' + row.id));
     card.append(h('div', { class: 'row gap wrap' },
       h('button', { type: 'button', class: 'btn', id: 'invalid-lead-' + row.id, onclick: () => onInvalid?.(row) }, 'Mark invalid'),
       !row.owner_id ? h('button', { type: 'button', class: 'btn', id: 'dismiss-lead-' + row.id, onclick: () => onDismiss?.(row) }, 'Dismiss') : null));
-    if (!row.owner_id) {
-      const plan = leadCallPlan(now);
-      const picks = h('div', {},
-        h('p', { class: 'fine' }, 'Waiting for assignment. The clock starts when you assign it.'),
-        h('h3', {}, 'Assign to'),
-        h('div', { class: 'pick', id: 'assign-picks-' + row.id }, ...(people || []).filter((person) => person.role === 'sales' || person.role === 'admin').map((person) => {
-          const ready = String(person.hubspot_owner_id || '').trim() && String(person.phone || '').trim();
-          return h('button', {
-            type: 'button',
-            class: 'more-box' + (person.id === repId ? ' on' : ''),
-            id: 'pick-' + person.id,
-            disabled: ready ? null : true,
-            onclick: () => onPick?.(person.id),
-          }, h('b', {}, person.full_name || person.email || 'Rep'), h('span', {}, ready ? person.phone : 'No mobile or HubSpot owner'));
-        })),
-        h('button', {
-          type: 'button', class: 'btn primary xl', id: 'assign-' + row.id,
-          disabled: chosen ? null : true,
-          onclick: () => onAssign?.(row, chosen),
-        }, chosen ? 'Assign to ' + (chosen.full_name || 'rep') : 'Choose a rep'));
-      const preview = h('div', {},
-        h('div', { class: 'sms', id: 'assign-preview' },
-          h('b', {}, 'Text to ' + (chosen?.full_name || 'the rep')),
-          h('pre', {}, assignmentText({
-            name: row.name, phone: row.phone, address: row.address, note: row.notes, callWindow: plan.callWindow,
-          }))),
-        h('p', { class: 'fine' }, 'Due ' + dueWhen(plan.dueAt) + ' · ' + windowLabel(plan.callWindow) + '. Saved on the server when you assign.'));
-      card.append(h('div', { class: 'lead-split' }, picks, preview));
-    } else {
-      card.append(h('p', { class: 'fine' }, (overdue ? 'Overdue. ' : '') + 'Assigned. Admins are texted once the deadline passes.'));
-      if (overdue) {
-        const rep = (people || []).find((person) => person.id === row.owner_id);
-        card.append(h('div', { class: 'sms' },
-          h('b', {}, 'Text to admins'),
-          h('pre', {}, overdueText({
-            name: row.name, phone: row.phone, address: row.address, repName: rep?.full_name, callWindow: row.call_window,
-          }))));
-      }
-      if (row.rep_text_error && !row.rep_text_at) {
-        card.append(h('p', { class: 'warn' }, row.rep_text_error));
-        card.append(h('button', { type: 'button', class: 'btn', id: 'retry-text-' + row.id, onclick: () => onRetry?.(row) }, 'Retry text'));
-      }
+    const plan = leadCallPlan(now);
+    const moveLabel = repId === 'waiting'
+      ? 'Move back to waiting'
+      : chosen
+        ? (row.owner_id ? 'Move to ' : 'Assign to ') + (chosen.full_name || 'rep')
+        : 'Choose a rep';
+    const picks = h('div', {},
+      h('h3', {}, row.owner_id ? 'Move to' : 'Assign to'),
+      assignBoxes(row, people, repId, onPick),
+      h('button', {
+        type: 'button', class: 'btn primary xl', id: 'assign-' + row.id,
+        disabled: repId === 'waiting' || chosen ? null : true,
+        onclick: () => onAssign?.(row, repId === 'waiting' ? null : chosen),
+      }, moveLabel));
+    const preview = repId === 'waiting' || !chosen ? h('p', { class: 'fine' }, row.owner_id
+      ? 'Moving texts the new rep and starts their clock. Waiting clears the HubSpot owner.'
+      : 'The clock starts when you assign it.') : h('div', {},
+      h('div', { class: 'sms', id: 'assign-preview-' + row.id },
+        h('b', {}, 'Text to ' + (chosen.full_name || 'the rep')),
+        h('pre', {}, assignmentText({
+          name: row.name, phone: row.phone, address: row.address, note: row.notes, callWindow: plan.callWindow,
+        }))),
+      h('p', { class: 'fine' }, 'Due ' + dueWhen(plan.dueAt) + ' · ' + windowLabel(plan.callWindow) + '.'));
+    card.append(h('div', { class: 'lead-split' }, picks, preview));
+    if (overdue) {
+      const rep = (people || []).find((person) => person.id === row.owner_id);
+      card.append(h('div', { class: 'sms' },
+        h('b', {}, 'Text to admins'),
+        h('pre', {}, overdueText({
+          name: row.name, phone: row.phone, address: row.address, repName: rep?.full_name, callWindow: row.call_window,
+        }))));
     }
-    page.append(card);
-  });
+    if (row.rep_text_error && !row.rep_text_at) {
+      card.append(h('p', { class: 'warn' }, row.rep_text_error));
+      card.append(h('button', { type: 'button', class: 'btn', id: 'retry-text-' + row.id, onclick: () => onRetry?.(row) }, 'Retry text'));
+    }
+    card.append(noteForm(row, onSaveNote));
+    return card;
+  };
+  paintGroup('Waiting', waiting);
+  const named = [...byRep.entries()].map(([id, rows]) => {
+    const person = (people || []).find((item) => item.id === id);
+    return { id, name: person?.full_name || person?.email || 'Rep', rows };
+  }).sort((a, b) => a.name.localeCompare(b.name));
+  if (!waiting.length && !named.length) page.append(h('div', { class: 'card' }, h('p', {}, 'No open leads. Refresh pulls new ones from HubSpot.')));
+  named.forEach((group) => paintGroup(group.name, group.rows));
   return page;
 }
 
-export function leadDetailPage({ lead, now = new Date(), onBack, onCalled, onSaveAppointment, onPresented, onWon, onLost }) {
-  const page = h('div', { class: 'page', id: 'lead-detail' }, mineTabs('leads'));
-  page.append(h('div', {}, h('button', { type: 'button', class: 'btn', id: 'lead-back', onclick: onBack }, 'Back to New Leads')));
+export function leadDetailPage({ lead, now = new Date(), onBack, onCalled, onSaveAppointment, onPresented, onWon, onLost, onSaveNote, logging = false, onLog, onSaveLog, onCancelLog }) {
+  const backTo = lead && isActiveLead(lead) ? 'active' : 'leads';
+  const page = h('div', { class: 'page', id: 'lead-detail' }, mineTabs(backTo));
+  page.append(h('div', {}, h('button', { type: 'button', class: 'btn', id: 'lead-back', onclick: onBack }, backTo === 'active' ? 'Back to Active' : 'Back to New Leads')));
   if (!lead) {
     page.append(h('div', { class: 'card' }, h('p', {}, 'This lead is not on your list.')));
     return page;
@@ -332,23 +446,26 @@ export function leadDetailPage({ lead, now = new Date(), onBack, onCalled, onSav
     onclick,
   }, label);
   const actions = h('div', { class: 'card stage-card' },
-    h('div', { class: 'row between gap wrap' }, h('h1', { style: 'margin:0' }, lead.name || 'Customer'), lead.source ? h('span', { class: 'pill ph' }, lead.source) : null),
+    h('div', { class: 'row between gap wrap' }, h('h1', { style: 'margin:0' }, lead.name || 'Customer'), lead.source ? h('span', { class: 'pill ph' }, sourceLabel(lead.source)) : null),
     showClock ? slaBox(lead, now) : null,
     call ? h('a', { class: 'btn primary xl', href: call }, 'Call ' + (lead.phone || '')) : null,
     h('h3', {}, 'Stage'),
     h('div', { class: 'stages' },
       stageBtn('called', 'Called', onCalled),
-      stageBtn('appointment', 'Appointment set', () => document.getElementById('appt-date')?.focus()),
-      stageBtn('presented', 'Presented', onPresented),
+      stageBtn('appointment', 'Appointment', () => document.getElementById('appt-date')?.focus()),
+      stageBtn('presented', 'Shown', onPresented),
       h('a', { class: 'btn' + (current === 'follow_up' ? ' on' : ''), id: 'stage-follow_up', href: '#/saved/followups' }, 'Follow-up'),
-      stageBtn('won', 'Won', onWon),
-      stageBtn('lost', 'Lost', onLost, ' danger')),
+      stageBtn('won', 'Deposit paid', onWon),
+      stageBtn('lost', 'No', onLost, ' danger')),
+    h('button', { type: 'button', class: 'btn', id: 'lead-log', onclick: () => onLog?.() }, 'Log follow-up'),
+    logging ? logFollowUpPanel({ idPrefix: 'lead', onSave: onSaveLog, onCancel: onCancelLog }) : null,
     h('h3', { style: 'margin-top:.7rem' }, 'Set appointment'),
     h('div', { class: 'when' },
       h('label', { class: 'fine' }, 'Date', h('input', { type: 'date', id: 'appt-date' })),
       h('label', { class: 'fine' }, 'Time', h('input', { type: 'time', id: 'appt-time', value: '10:30' }))),
     h('button', { type: 'button', class: 'btn primary', id: 'save-appt', onclick: onSaveAppointment, style: 'margin-top:.45rem' }, 'Save appointment'),
-    h('p', { class: 'fine' }, 'Times are Phoenix. Presented opens an estimate. The existing trigger creates the follow-up.'));
+    h('p', { class: 'fine' }, 'Times are Phoenix. Shown opens an estimate. The first follow-up is the next business day, then every 3 business days until the deposit is paid or the customer says no.'),
+    noteForm(lead, onSaveNote));
   page.append(h('div', { class: 'lead-split' },
     actions,
     h('div', { class: 'card' }, personLine(lead))));
@@ -392,22 +509,52 @@ async function confirmDismiss(row, reason, draw, reset) {
   draw();
 }
 
+function mineNew() {
+  const me = userId();
+  return byDue(rows.filter((row) => row.owner_id && row.owner_id === me && isNewLead(row)));
+}
+
+async function runRepRefresh(stillHere, count) {
+  const before = count();
+  const res = await refresh();
+  if (!stillHere()) return null;
+  if (res.error) {
+    toast(res.error);
+    return null;
+  }
+  toast(repRefreshMessage(before, count()));
+  return new Date();
+}
+
 export async function renderRep(root) {
   const gen = viewGen;
   let invalidId = '';
   let invalidReason = '';
+  let refreshing = false;
+  let refreshedAt = null;
   const draw = () => {
     if (gen !== viewGen) return;
-    const me = userId();
-    const mine = byDue(rows.filter((row) => row.owner_id && row.owner_id === me && isListedLead(row)));
     root.replaceChildren(repLeadsPage({
-      rows: mine,
+      rows: mineNew(),
+      refreshing,
+      refreshedAt,
+      waiting: waitingCount(),
+      showWaiting: isAdmin(),
       invalidId,
       invalidReason,
-      onOpen: (row) => {
-        if (row?.refresh) { refresh().then(draw); return; }
-        location.hash = '#/saved/leads/' + row.id;
+      onRefresh: async () => {
+        if (refreshing) return;
+        if (browserOffline()) { toast(OFFLINE_MESSAGE); return; }
+        refreshing = true;
+        draw();
+        const at = await runRepRefresh(() => gen === viewGen, () => mineNew().length);
+        refreshing = false;
+        if (gen !== viewGen) return;
+        if (at) refreshedAt = at;
+        draw();
       },
+      onOpen: (row) => { location.hash = '#/saved/leads/' + row.id; },
+      onStart: (row) => openEstimate(row),
       onInvalid: (row) => { invalidId = row.id; invalidReason = ''; draw(); },
       onInvalidReason: (_row, label) => { invalidReason = invalidReason === label ? '' : label; draw(); },
       onInvalidCancel: () => { invalidId = ''; invalidReason = ''; draw(); },
@@ -428,14 +575,60 @@ export async function renderRep(root) {
   timer = window.setInterval(tickClocks, 1000);
 }
 
+function mineActive() {
+  const me = userId();
+  return byDue(rows.filter((row) => row.owner_id && row.owner_id === me && isActiveLead(row)));
+}
+
+export async function renderActive(root) {
+  const gen = viewGen;
+  let refreshing = false;
+  let refreshedAt = null;
+  const draw = () => {
+    if (gen !== viewGen) return;
+    root.replaceChildren(repLeadsPage({
+      rows: mineActive(),
+      title: 'Active',
+      tab: 'active',
+      empty: 'No active leads. After you mark a lead Called, it shows up here until the deposit is paid or the customer says no.',
+      refreshing,
+      refreshedAt,
+      onRefresh: async () => {
+        if (refreshing) return;
+        if (browserOffline()) { toast(OFFLINE_MESSAGE); return; }
+        refreshing = true;
+        draw();
+        const at = await runRepRefresh(() => gen === viewGen, () => mineActive().length);
+        refreshing = false;
+        if (gen !== viewGen) return;
+        if (at) refreshedAt = at;
+        draw();
+      },
+      onOpen: (row) => { location.hash = '#/saved/leads/' + row.id; },
+      onStart: (row) => openEstimate(row),
+    }));
+  };
+  if (!loaded) {
+    if (browserOffline()) {
+      root.replaceChildren(h('div', { class: 'page' }, mineTabs('active'), h('p', { class: 'warn' }, OFFLINE_MESSAGE)));
+      return;
+    }
+    root.replaceChildren(h('div', { class: 'page' }, mineTabs('active'), h('p', { class: 'muted' }, 'Loading leads…')));
+    await refresh();
+    if (gen !== viewGen) return;
+  }
+  draw();
+}
+
 export async function renderDetail(root, id) {
   const gen = viewGen;
+  let logging = false;
   const draw = () => {
     if (gen !== viewGen) return;
     const lead = rows.find((row) => row.id === id && (isAdmin() || row.owner_id === userId()));
     root.replaceChildren(leadDetailPage({
       lead,
-      onBack: () => { location.hash = '#/saved/leads'; },
+      onBack: () => { location.hash = lead && isActiveLead(lead) ? '#/saved/active' : '#/saved/leads'; },
       onCalled: async () => {
         const res = await markLeadCalled(id);
         if (!res.ok) { toast(res.error || 'Not saved.'); return; }
@@ -456,6 +649,32 @@ export async function renderDetail(root, id) {
       onPresented: () => openEstimate(lead),
       onWon: () => outcome(lead, 'won'),
       onLost: () => outcome(lead, 'lost'),
+      logging,
+      onLog: () => { logging = !logging; draw(); },
+      onCancelLog: () => { logging = false; draw(); },
+      onSaveLog: async (fields) => {
+        const res = await submitLogFollowUp({
+          estimateId: lead?.estimate_id || '',
+          leadId: id,
+          type: fields.type,
+          outcome: fields.outcome,
+          note: fields.note,
+        });
+        if (!res.ok) { toast(res.error || 'The follow-up was not logged.'); return; }
+        logging = false;
+        toast(fields.outcome === 'Still deciding' ? 'Logged. Next follow-up is in 3 business days.' : 'Follow-up logged.');
+        await refresh();
+        draw();
+      },
+      onSaveNote: async (_row, text) => {
+        const res = await logHubspotNote({ leadId: id, note: text });
+        if (!res.ok) { toast(res.error || 'The note was not saved.'); return; }
+        toast('Note saved.');
+        const found = rows.find((item) => item.id === id);
+        if (found && res.data?.note) found.notes = res.data.note;
+        await refresh();
+        draw();
+      },
     }));
   };
   if (!loaded) {
@@ -472,25 +691,16 @@ async function openEstimate(lead) {
   let local = estimates.list().find((item) => item.leadId === lead.id || (lead.estimate_id && item.remoteId === lead.estimate_id));
   if (!local) {
     local = estimates.startNew();
-    const parts = splitCustomerName(lead.name);
-    local.customer = {
-      name: lead.name || '',
-      first: parts.first,
-      last: parts.last,
-      address: lead.address || '',
-      phone: lead.phone || '',
-      email: lead.email || '',
-    };
-    local.notes = lead.notes || '';
-    local.leadId = lead.id;
-    if (lead.hubspot_contact_id) local.hubspotContactId = lead.hubspot_contact_id;
-    if (lead.hubspot_deal_id) local.hubspotDealId = lead.hubspot_deal_id;
+    applyLeadFill(local, lead, { overwrite: true });
+    if (lead.owner_id) local.ownerId = lead.owner_id;
   }
   estimates.open(local.id);
   ensureRemote(local);
   estimates.save(local);
   await flush();
-  if (local.remoteId && !lead.estimate_id) {
+  if (!lead.owner_id) {
+    toast('Filled from the lead. Assign it before the stage can follow this estimate.');
+  } else if (local.remoteId && !lead.estimate_id) {
     const linked = await linkLeadEstimate(lead.id, local.remoteId);
     if (!linked.ok) toast(linked.error || 'Estimate is on this iPad. Linking it needs a connection.');
   }
@@ -500,13 +710,19 @@ async function openEstimate(lead) {
 async function outcome(lead, kind) {
   if (!lead) return;
   const local = estimates.list().find((item) => item.remoteId === lead.estimate_id || item.leadId === lead.id);
-  if (local && (local.status === 'presented' || lead.stage === 'presented' || lead.stage === 'follow_up')) {
-    const res = kind === 'won' ? await markWon(local) : await markLost(local);
-    if (res?.ok !== false) await refresh();
+  if (kind === 'won') {
+    if (!local || local.status !== 'signed') {
+      toast('Sign the agreement, then mark the deposit paid.');
+      return;
+    }
+    const res = await markWon(local);
+    if (res?.ok === false && local.status !== 'won') return;
+    await refresh();
     return;
   }
-  if (kind === 'won') {
-    toast('Present an estimate before marking it won.');
+  if (local && (local.status === 'presented' || local.status === 'signed')) {
+    const res = await markLost(local);
+    if (res?.ok !== false) await refresh();
     return;
   }
   const res = await markLeadLost(lead.id);
@@ -523,6 +739,7 @@ export async function renderAdmin(root) {
     return;
   }
   let refreshing = false;
+  let refreshedAt = null;
   let invalidId = '';
   let invalidReason = '';
   let dismissId = '';
@@ -535,6 +752,7 @@ export async function renderAdmin(root) {
       reps,
       repId: repPick,
       refreshing,
+      refreshedAt,
       invalidId,
       invalidReason,
       dismissId,
@@ -549,20 +767,31 @@ export async function renderAdmin(root) {
       onDismissConfirm: (row, reason) => confirmDismiss(row, reason, draw, () => { dismissId = ''; dismissReason = ''; }),
       onPick: (id) => { repPick = id; draw(); },
       onRefresh: async () => {
+        if (refreshing) return;
         if (browserOffline()) { toast(OFFLINE_MESSAGE); return; }
         refreshing = true;
         draw();
         const hub = await leadAction('pull-unassigned', {});
-        await refresh();
+        const res = await refresh();
         refreshing = false;
-        toast(hub.ok ? 'Leads refreshed.' : (hub.error || 'HubSpot sync is not available yet.'));
+        if (!res.error) refreshedAt = new Date();
+        if (!hub.ok) toast(hub.error || 'HubSpot sync is not available yet.');
+        else if (res.error) toast(res.error);
+        else toast(adminRefreshMessage(hub.data));
         draw();
       },
       onAssign: async (row, rep) => {
-        if (!rep) return;
-        const res = await leadAction('assign-lead', { leadId: row.id, repId: rep.id });
-        if (!res.ok) { toast(res.error || 'Not assigned.'); return; }
-        toast(res.data?.text_error ? 'Assigned. The text did not send.' : 'Assigned. The rep was texted.');
+        const res = await leadAction('assign-lead', { leadId: row.id, repId: rep?.id || '' });
+        if (!res.ok) { toast(res.error || 'Not saved.'); return; }
+        if (!rep) toast('Moved back to waiting.');
+        else toast(res.data?.text_error ? 'Moved. The text did not send.' : 'Moved. The rep was texted and their clock started.');
+        await refresh();
+        draw();
+      },
+      onSaveNote: async (row, text) => {
+        const res = await logHubspotNote({ leadId: row.id, note: text });
+        if (!res.ok) { toast(res.error || 'The note was not saved.'); return; }
+        toast('Note saved.');
         await refresh();
         draw();
       },
@@ -576,14 +805,43 @@ export async function renderAdmin(root) {
   };
   if (!loaded || !reps.length) {
     root.replaceChildren(h('div', { class: 'page' }, h('h1', {}, 'Leads'), h('p', { class: 'muted' }, 'Loading leads…')));
-    const [leadRes, repRes] = await Promise.all([refresh(), loadLeadReps()]);
-    reps = repRes.people || [];
+    const [leadRes, repRes, rosterRes] = await Promise.all([refresh(), loadLeadReps(), loadRoster()]);
+    reps = mergeAssignPeople(repRes.people || [], rosterRes.people || []);
     if (leadRes.error && !rows.length) {
       root.replaceChildren(h('div', { class: 'page' }, h('h1', {}, 'Leads'), h('p', { class: 'warn' }, leadRes.error)));
       return;
     }
   }
   draw();
+  clearInterval(timer);
+  timer = window.setInterval(tickClocks, 1000);
+}
+
+function mergeAssignPeople(profiles, roster) {
+  const byEmail = new Map();
+  for (const person of profiles || []) {
+    const email = String(person.email || '').toLowerCase();
+    if (email) byEmail.set(email, { ...person });
+  }
+  for (const person of roster || []) {
+    const email = String(person.email || '').toLowerCase();
+    if (!email) continue;
+    const existing = byEmail.get(email);
+    if (existing) {
+      if (!existing.phone && person.phone) existing.phone = person.phone;
+      if (!existing.hubspot_owner_id && person.hubspot_owner_id) existing.hubspot_owner_id = person.hubspot_owner_id;
+      continue;
+    }
+    byEmail.set(email, {
+      id: person.profile_id || '',
+      email,
+      full_name: person.full_name || email,
+      role: person.role || 'sales',
+      hubspot_owner_id: person.hubspot_owner_id || '',
+      phone: person.phone || '',
+    });
+  }
+  return [...byEmail.values()];
 }
 
 registerAttention('leads', uncalledCount);

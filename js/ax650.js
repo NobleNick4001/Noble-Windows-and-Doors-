@@ -125,7 +125,7 @@ export function ax650Description(cat, line) {
   return {
     style: model?.name || String(line?.type || 'AX650'),
     color: ax650ColorName(cat, line?.color) || 'White',
-    glass: ax650Catalog(cat)?.glass || 'Tempered SunCoatMAX',
+    glass: 'SunCoat Max Low-E glass',
     daylight: !!model?.width?.daylight,
     size: `${formatInchLabel(w)} × ${formatInchLabel(h)}`,
   };

@@ -46,7 +46,7 @@ export function render(root) {
   const priced = pricePrehung(cat, sheet);
   const locationOk = String(draft.label || '').trim().length > 0;
   const widths = cat.widths || [];
-  if (!widths.some((item) => item.id === draft.widthId)) draft.widthId = widths[0]?.id || '';
+  if (draft.widthId && !widths.some((item) => item.id === draft.widthId)) draft.widthId = widths[0]?.id || '';
   const handings = cat.handings || [];
   if (!handings.some((item) => item.id === draft.handing)) draft.handing = handings[0]?.id || '';
 
@@ -130,15 +130,18 @@ export function render(root) {
   const setRoom = (value) => {
     draft.label = value;
     saveDraft();
-    const ok = String(value || '').trim().length > 0;
-    roomMsg.hidden = ok;
+    const named = String(value || '').trim().length > 0;
+    roomMsg.hidden = named;
     const btn = document.getElementById('btn-add-door');
     if (btn) {
+      const ok = named && !!draft.widthId;
       btn.disabled = !ok;
-      btn.title = ok ? '' : 'Enter a location (e.g. Kitchen)';
+      btn.title = ok ? '' : (!named ? 'Enter a location (e.g. Kitchen)' : 'Choose a width');
     }
   };
-  menu.append(chipRow('Width', widths, draft.widthId, (id) => { draft.widthId = id; saveDraft(); render(root); }, 'width-'));
+  const widthPick = chipRow('Width', widths, draft.widthId, (id) => { draft.widthId = id; saveDraft(); render(root); }, 'width-');
+  widthPick.id = 'door-add';
+  menu.append(widthPick);
   menu.append(h('div', { class: 'lbl' }, 'Handing'));
   menu.append(h('div', { class: 'hand-picks' }, handings.map((hand) => h('button', {
     type: 'button',
@@ -163,8 +166,8 @@ export function render(root) {
     h('div', { class: 'sub' }, 'this door'),
     h('button', {
       type: 'button', class: 'btn primary xl', id: 'btn-add-door',
-      disabled: locationOk ? null : true,
-      title: locationOk ? '' : 'Enter a location (e.g. Kitchen)',
+      disabled: locationOk && draft.widthId ? null : true,
+      title: !locationOk ? 'Enter a location (e.g. Kitchen)' : (!draft.widthId ? 'Choose a width' : ''),
       onclick: () => addDoor(root),
     }, icon('plus'), 'Add'));
   const quoteCard = h('div', { class: 'card', id: 'door-lines' }, h('h3', {}, '3 · Quote'), quoteEl);
@@ -215,15 +218,6 @@ function chipRow(label, items, current, onPick, idPrefix) {
     }, item.label || item.name))));
 }
 
-function focusRoom() {
-  requestAnimationFrame(() => {
-    const el = document.getElementById('in-label');
-    if (!el) return;
-    try { el.focus({ preventScroll: true }); } catch { el.focus(); }
-    el.scrollIntoView({ block: 'center' });
-  });
-}
-
 function addDoor(root) {
   const cat = catalog();
   const location = String(draft.label || '').trim();
@@ -236,10 +230,15 @@ function addDoor(root) {
   setPrehungWidth(cat, line, draft.widthId);
   estimate.lines.push(line);
   estimates.persist();
+  draft.widthId = '';
   saveDraft();
-  toast(`${location} added · ${linePriceText(line)}`);
+  toast('Added to quote');
   render(root);
-  focusRoom();
+  requestAnimationFrame(() => {
+    const el = document.querySelector('#door-add .chips button');
+    if (!el) return;
+    try { el.focus({ preventScroll: true }); } catch { el.focus(); }
+  });
 }
 
 export function prehungEstimateRow(line, idx, estimate, { save, rerender, open }) {

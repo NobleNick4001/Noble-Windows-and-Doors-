@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Window overlay preview</title>
+  <base href="/">
+  <link rel="stylesheet" href="/css/styles.css">
+  <style>
+    body { background: #eef1f4; }
+    .shot-block { margin: 1rem; background: #fff; border: 1px solid #d5dbe3; border-radius: 14px; padding: .6rem; }
+    .shot-block h2 { margin: .2rem .4rem .5rem; }
+    .hero-grid, .frame-grid { display: flex; flex-wrap: wrap; gap: 12px; }
+    .hero-grid canvas, .frame-grid canvas { width: 420px; height: auto; background: #222; border-radius: 10px; }
+    .frame-grid canvas { width: 280px; background: #d9c7a6; }
+    #sheet { width: 100%; height: auto; background: #d9c7a6; }
+    #phone-frame { width: 390px; margin: 1rem; background: #eef1f4; border: 8px solid #0b1f3a; border-radius: 28px; overflow: hidden; }
+    #print-sheet { max-width: 720px; margin: 1rem; background: #fff; padding: 1.2rem; }
+    figcaption, .cap { font-weight: 700; color: #0b1f3a; margin-top: .35rem; }
+  </style>
+</head>
+<body>
+  <section class="shot-block" id="heroes"><h2>On the house</h2><div class="hero-grid" id="hero-grid"></div></section>
+  <section class="shot-block" id="compare-block"><h2>Before / after</h2><canvas id="compare" width="1200" height="825"></canvas></section>
+  <section class="shot-block" id="frames-block"><h2>Block, Z-bar, stucco fin</h2><div class="frame-grid" id="frame-grid"></div></section>
+  <section class="shot-block" id="sheet-block"><h2>All 18, plus frame types</h2><canvas id="sheet"></canvas></section>
+  <section id="print-sheet">
+    <div id="sh-overlays">
+      <h3>Window overlay</h3>
+      <figure class="sh-overlay">
+        <img id="print-img" alt="Window overlay">
+        <figcaption id="print-cap"></figcaption>
+      </figure>
+    </div>
+  </section>
+  <div id="phone-frame"><div id="live"></div></div>
+  <script>location.replace("/tools/overlay-real.html");</script>
+
+</body>
+</html>

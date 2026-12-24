@@ -1,10 +1,12 @@
 // Core helpers, data loading, settings, estimate store, pricing.
 import { isMilgardDoorLine, milgardQuote, doorColorLabel } from './milgard.js';
 import { droppedExtra, iwcColorHeld } from './held-configs.js';
+import { wallModTotal } from './wall-mod.js';
 import { isPrehungLine, pricePrehung, prehungCompactLine, prehungQuoteLine } from './prehung.js';
 import { isAx650Line, ax650Description, ax650Quote, ax650Install } from './ax650.js';
 import { isPrlLine, prlDescription, prlQuote, prlQuoteMessage, prlInstall, PRL_QUOTE_LABEL } from './prl.js';
-export { isMilgardDoorLine, isPrehungLine, isAx650Line, isPrlLine };
+import { lineFeatures } from './line-features.js';
+export { isMilgardDoorLine, isPrehungLine, isAx650Line, isPrlLine, lineFeatures };
 export const $ = (sel, root = document) => root.querySelector(sel);
 export const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
 
@@ -42,6 +44,13 @@ export function toast(msg) {
   if (!t) { t = h('div', { id: 'toast' }); document.body.append(t); }
   t.textContent = msg; t.classList.add('show');
   clearTimeout(toast._t); toast._t = setTimeout(() => t.classList.remove('show'), 2200);
+}
+
+export function dismissToast() {
+  const t = document.getElementById('toast');
+  if (!t) return;
+  clearTimeout(toast._t);
+  t.classList.remove('show');
 }
 
 // Keep the caret and scroll when a form is rebuilt. Safari scrolls to the top
@@ -108,26 +117,142 @@ export function saveSettings(s) { settings = s; store.set('nwd.settings', s); }
 
 // ---------- pricing ----------
 export const brandById = (id) => data.rates.brands.find((b) => b.id === id);
-export const typeName = (id) => data.rates.types.find((t) => t.id === id)?.name || id;
+// Rep-facing window codes. One map for every builder and the working estimate.
+// Customer presentation, the customer PDF, and customer emails keep typeName().
+// OX is the same 2-lite slider as XO with the vent on the other side. This app
+// stores that style as hslider and labels the choice XO.
+// ARCH+XO is an arch sitting on a slider. ARCH/XO is an arch-top slider.
+const STYLE_CODES = {
+  hslider: 'XO',
+  xox: 'XOX',
+  vslider: 'SH',
+  dshung: 'DSH',
+  twin_vslider: 'DSH',
+  picture: 'PW',
+  casement: 'CS',
+  dcasement: 'DCS',
+  twin_casement: 'DCS',
+  awning: 'AWN',
+  arch_xo: 'ARCH/XO',
+  arch_xox: 'ARCH/XOX',
+  arch_sh: 'ARCH/SH',
+  arch_hr: 'HR/SH',
+  archtop: 'ARCH',
+  arch: 'ARCH',
+  specialty_arch: 'ARCH',
+  arch_over_xo: 'ARCH+XO',
+  arch_over_xox: 'ARCH+XOX',
+  hvb: 'PW/AWN',
+};
+// Shown under the code only when the letters could mean two different units.
+const STYLE_CODE_HINTS = {
+  archtop: 'Equal-leg arch',
+  arch: 'Equal-leg arch',
+  specialty_arch: 'Equal-leg arch',
+  arch_over_xo: 'Arch over XO',
+  arch_over_xox: 'Arch over XOX',
+  arch_hr: 'Half-round',
+  hvb: 'Picture over awning',
+};
+// form omitted: the stored customer name. 'code': the rep abbreviation.
+// 'hint': a short gloss for an ambiguous code, or '' when the code is enough.
+export function typeName(id, form) {
+  const full = data.rates?.types?.find((t) => t.id === id)?.name || id;
+  if (form === 'code') return STYLE_CODES[id] || full;
+  if (form === 'hint') return STYLE_CODE_HINTS[id] || '';
+  return full;
+}
 export const colorById = (id) => data.rates.colors.find((c) => c.id === id);
 export const colorName = (id) => colorById(id)?.name || id;
 
-// Stored p75/max already include this margin (customer = cost / 0.60). Selling margin is data/rates.json grossMargin.
+// Stored p75/max already include a 40% margin (customer = cost / 0.60).
+// Today's retail is grossMargin in data/rates.json (0.45): customer = cost / 0.55.
+// A saved rep profile replaces that retail margin. With no profile, prices stay at 45%.
 const QUOTED_MARGIN = 0.40;
-function sellingMargin() {
+export const RETAIL_MARGIN = 0.45;
+export const MIN_FLOOR = 0.40;
+export const FLOOR_MESSAGE = 'This is the lowest price for this quote.';
+let activeMargin = null;
+
+function asMargin(value, fallback) {
+  const n = Number(value);
+  if (!Number.isFinite(n)) return fallback;
+  const m = n > 1 ? n / 100 : n;
+  if (!(m > 0 && m < 1)) return fallback;
+  return Math.round(m * 10000) / 10000;
+}
+export function clearMarginProfile() {
+  activeMargin = null;
+  return marginProfile();
+}
+export function setMarginProfile(profile) {
+  if (!profile) return clearMarginProfile();
+  const start = asMargin(profile.start, RETAIL_MARGIN);
+  const floor = profile.floor == null || profile.floor === '' ? null : asMargin(profile.floor, null);
+  const enforced = profile.enforced !== false && floor != null && floor + 1e-9 >= MIN_FLOOR && start + 1e-9 >= floor && start < 1;
+  activeMargin = {
+    start,
+    floor: enforced ? floor : null,
+    enforced,
+    email: String(profile.email || '').trim().toLowerCase(),
+  };
+  return marginProfile();
+}
+export function marginProfile() {
+  if (!activeMargin) return { start: baseRetailMargin(), floor: null, enforced: false, email: '' };
+  return { ...activeMargin };
+}
+export function validateMarginPercents(startPct, floorPct) {
+  const start = Number(String(startPct ?? '').trim());
+  const floor = Number(String(floorPct ?? '').trim());
+  if (!Number.isFinite(start) || !Number.isFinite(floor)) return 'Enter a starting margin and a lowest margin.';
+  if (floor < 40 || floor >= 100) return 'Lowest margin must be at least 40% and under 100%.';
+  if (start <= 0 || start >= 100) return 'Starting margin must be above 0% and under 100%.';
+  if (start < floor) return 'Starting margin must be at least the lowest margin.';
+  return '';
+}
+function baseRetailMargin() {
   const g = Number(data.rates?.grossMargin);
-  return Number.isFinite(g) && g >= 0 && g < 1 ? g : QUOTED_MARGIN;
+  return Number.isFinite(g) && g > 0 && g < 1 ? g : RETAIL_MARGIN;
+}
+function sellingMargin() {
+  if (activeMargin && Number.isFinite(activeMargin.start)) return activeMargin.start;
+  return baseRetailMargin();
 }
 export function marginFactor() {
   return (1 - QUOTED_MARGIN) / (1 - sellingMargin());
 }
-// Andersen iQ and Milgard OneLink both use customer = dealer / (1 - grossMargin).
-// At 45% that is dealer / 0.55. marginFactor() is only for the old stored $/inch
+// Customer price = cost / (1 - starting margin). At 45% that is cost / 0.55.
+// At 65% it is cost / 0.35. marginFactor() is only for the old stored $/inch
 // table, which already includes a 40% margin, so PRL must not use it.
 export function dealerToCustomer(cost) {
   const n = Number(cost);
   if (!Number.isFinite(n)) return 0;
   return n / (1 - sellingMargin());
+}
+export function scaleFromRetail(amount) {
+  const n = Number(amount);
+  if (!Number.isFinite(n)) return 0;
+  const from = baseRetailMargin();
+  const start = sellingMargin();
+  if (Math.abs(start - from) < 1e-9) return n;
+  return n * (1 - from) / (1 - start);
+}
+function retailScale() {
+  const from = baseRetailMargin();
+  const start = sellingMargin();
+  if (Math.abs(start - from) < 1e-9) return 1;
+  return (1 - from) / (1 - start);
+}
+const RETAIL_PRICED = { prehung: 1, ax650: 1, onelink: 1, variable: 1 };
+function retailPriced(built) {
+  if (!built || built.blocked || built.unit == null || !RETAIL_PRICED[built.mode]) return built;
+  const scale = retailScale();
+  if (scale === 1) return built;
+  const unit = roundMoney(built.unit * scale);
+  const unitBase = roundMoney((built.unitBase ?? built.unit) * scale);
+  const optionsEach = built.optionsEach ? roundMoney(unit - unitBase) : 0;
+  return { ...built, unit, unitBase, optionsEach };
 }
 export function getRate(brandId, series, color, type, rateSet = settings.rateSet) {
   const b = brandById(brandId);
@@ -374,32 +499,36 @@ function seriesLabel(line) {
   const brand = brandById(line?.brand);
   return brand?.series?.find((s) => s.id === line?.series)?.name || line?.series || '';
 }
-export function compactWindowLine(line, { includeBrand = false, ascii = false } = {}) {
-  if (isPrehungLine(line)) return prehungCompactLine(data.prehung, line, { ascii });
+function withLineFeatures(line, row) {
+  if (row) row.features = lineFeatures(line);
+  return row;
+}
+export function compactWindowLine(line, { includeBrand = false, ascii = false, estimate = null } = {}) {
+  if (isPrehungLine(line)) return noteStucco(withLineFeatures(line, prehungCompactLine(data.prehung, line, { ascii })), estimate, line);
   if (isAx650Line(line)) {
     const d = ax650Description(data.ax650, line);
     const brandName = brandById(line.brand)?.name || 'Milgard';
     const qty = Number(line.qty) || 1;
-    return {
+    return noteStucco(withLineFeatures(line, {
       title: `${line.label || 'Door'} — ${includeBrand ? brandName + ' ' : ''}AX650 ${d.style}`.replace(/\s+/g, ' ').trim(),
       detail: [d.size, d.color, d.glass, `Qty ${qty}`].filter(Boolean).join(' · '),
       price: (Number(line.unit) || 0) * qty,
       priceText: '',
       brandName,
-    };
+    }), estimate, line);
   }
   if (isPrlLine(line)) {
     const d = prlDescription(data.prl, line);
     const qty = Number(line.qty) || 1;
     const times = ascii ? 'x' : '×';
     const priceText = line.quoteRequired ? PRL_QUOTE_LABEL : (line.unpriced ? 'Not priced' : '');
-    return {
+    return noteStucco(withLineFeatures(line, {
       title: `${line.label || 'Door'} — ${d.title}`.replace(/\s+/g, ' ').trim(),
       detail: [`${formatInches(line.w, { ascii })} ${times} ${formatInches(line.h, { ascii })}`, d.details.join(', '), d.note, `Qty ${qty}`].filter(Boolean).join(' · '),
       price: (Number(line.unit) || 0) * qty,
       priceText,
       brandName: 'PRL',
-    };
+    }), estimate, line);
   }
   line = line || {};
   const brandName = brandById(line.brand)?.name || line.brand || '';
@@ -412,19 +541,20 @@ export function compactWindowLine(line, { includeBrand = false, ascii = false } 
   if (line.shape === 'eyebrow') bits.push('Eyebrow');
   // Provisional stays on the quote screen for the rep. It is not printed for the customer.
   if (hasFlushFin(line)) bits.push(FLUSH_FIN_NOTE);
+  if (lineIncludesStuccoRepair(estimate, line)) bits.push(STUCCO_INCLUDED);
   bits.push(`Qty ${Number(line.qty) || 1}`);
-  return {
+  return withLineFeatures(line, {
     title,
     detail: bits.filter(Boolean).join(' · '),
     price: (Number(line.unit) || 0) * (Number(line.qty) || 0),
     priceText: line.unavailable ? NOT_AVAILABLE_LABEL : (line.pricePending ? PRICE_PENDING_LABEL : (line.unpriced ? 'Not priced' : '')),
     brandName: brandName || 'Windows',
-  };
+  });
 }
 const QUOTE_FRAME = { zbar: 'Z-bar', block: 'Block frame', nailfin: 'Nailing fin' };
 export function glassPackageName(line) {
   const brand = line?.brand === 'iwc_window' || line?.brand === 'iwc_door' ? 'iwc' : line?.brand;
-  if (brand === 'milgard') return 'SunCoat Max Low-E (dual pane, argon)';
+  if (brand === 'milgard') return 'SunCoat Max Low-E glass';
   if (brand === 'andersen') return 'Dual-Pane Low-E SmartSun';
   if (brand === 'iwc') return 'Xtreme Low-E';
   return '';
@@ -438,12 +568,12 @@ function obscurePatternName(line) {
   return (data.obscureGlass?.patterns || []).find((p) => ids.has(p.id))?.name || '';
 }
 // Customer-facing quote row. Glass package is the brand default. Tempered, obscure, and grids appear only when selected.
-export function quoteLine(line, { ascii = false } = {}) {
-  if (isPrehungLine(line)) return prehungQuoteLine(data.prehung, line, { ascii });
+export function quoteLine(line, { ascii = false, estimate = null } = {}) {
+  if (isPrehungLine(line)) return withStuccoDetail(withLineFeatures(line, prehungQuoteLine(data.prehung, line, { ascii })), estimate, line);
   if (isAx650Line(line)) {
     const d = ax650Description(data.ax650, line);
     const brandName = brandById(line.brand)?.name || 'Milgard';
-    return {
+    return withStuccoDetail(withLineFeatures(line, {
       location: line.label || 'Door',
       title: `${brandName} AX650 ${d.style}`,
       details: [d.color, d.glass].filter(Boolean),
@@ -451,12 +581,12 @@ export function quoteLine(line, { ascii = false } = {}) {
       qty: Number(line.qty) || 1,
       price: (Number(line.unit) || 0) * (Number(line.qty) || 0),
       priceText: '',
-    };
+    }), estimate, line);
   }
   if (isPrlLine(line)) {
     const d = prlDescription(data.prl, line);
     const times = ascii ? 'x' : '×';
-    return {
+    return withStuccoDetail(withLineFeatures(line, {
       location: line.label || 'Door',
       title: d.title,
       details: [...d.details, d.note].filter(Boolean),
@@ -464,7 +594,7 @@ export function quoteLine(line, { ascii = false } = {}) {
       qty: Number(line.qty) || 1,
       price: (Number(line.unit) || 0) * (Number(line.qty) || 0),
       priceText: line.quoteRequired ? PRL_QUOTE_LABEL : (line.unpriced ? 'Not priced' : ''),
-    };
+    }), estimate, line);
   }
   line = line || {};
   const brandId = line.brand === 'iwc_window' || line.brand === 'iwc_door' ? 'iwc' : line.brand;
@@ -498,9 +628,10 @@ export function quoteLine(line, { ascii = false } = {}) {
   // Customer PDF and the print sheet omit the provisional flag. The quote screen still shows it.
   if (line.unavailable) details.push(NOT_AVAILABLE_LABEL);
   if (hasFlushFin(line)) details.push(FLUSH_FIN_NOTE);
+  if (lineIncludesStuccoRepair(estimate, line)) details.push(STUCCO_INCLUDED);
   if (Number(line.unitsPerLine) > 1 && !isIntegralType(line)) details.push(`${line.unitsPerLine} units`);
   const times = ascii ? 'x' : '×';
-  return {
+  return withLineFeatures(line, {
     location: line.label || 'Window',
     title: product || custom || 'Window',
     details,
@@ -508,7 +639,7 @@ export function quoteLine(line, { ascii = false } = {}) {
     qty: Number(line.qty) || 1,
     price: (Number(line.unit) || 0) * (Number(line.qty) || 0),
     priceText: line.unavailable ? NOT_AVAILABLE_LABEL : (line.pricePending ? PRICE_PENDING_LABEL : (line.unpriced ? 'Not priced' : '')),
-  };
+  });
 }
 export function windowSections(lines) {
   const groups = [];
@@ -817,6 +948,9 @@ function buildArchOver(line) {
 // One material unit (factory-mull units included, quantity not included).
 // Rounded once, to the cent, or to the dollar when that setting is on.
 function buildMaterial(line) {
+  return retailPriced(buildMaterialInner(line));
+}
+function buildMaterialInner(line) {
   line = line || {};
   if (isPrehungLine(line)) {
     const priced = pricePrehung(data.prehung, line.prehung || line);
@@ -923,6 +1057,22 @@ export function materialUnitPrice(line) {
   return built.unit;
 }
 export function linePrice(line) { return priceWindow(line); }
+export function repriceDraftLines(estimate) {
+  if (!estimate || (estimate.status && estimate.status !== 'draft')) return false;
+  let changed = false;
+  for (const line of estimate.lines || []) {
+    const priced = priceWindow(line);
+    if (!priced || priced.blocked || priced.unit == null) continue;
+    if (line.unit !== priced.unit || line.unitBase !== priced.unitBase || line.optionsEach !== priced.optionsEach) {
+      line.unit = priced.unit;
+      line.unitBase = priced.unitBase;
+      line.optionsEach = priced.optionsEach;
+      line.rate = priced.rate;
+      changed = true;
+    }
+  }
+  return changed;
+}
 // ---------- installation / labor (separate from window price and from add-ons) ----------
 export const installType = (id) => data.install.types.find((t) => t.id === id) || data.install.types[0];
 export const defaultInstall = () => ({ type: data.install.defaultType, surcharges: [], override: null, custom: null, frameType: null });
@@ -1019,7 +1169,7 @@ export function windowCount(e) {
 }
 // Optional estimate line. qty null follows the window count until the rep types a quantity.
 export function stuccoState(e) {
-  const def = data.install?.stuccoRepair || { name: 'Stucco repair & paint', price: 650 };
+  const def = data.install?.stuccoRepair || { name: 'Stucco repair', price: 650 };
   const rec = e?.stuccoRepair || {};
   const on = !!rec.on;
   const count = windowCount(e);
@@ -1027,6 +1177,38 @@ export function stuccoState(e) {
   const qty = on ? (follows ? count : Math.max(0, parseInt(rec.qty, 10) || 0)) : 0;
   const unit = Number(def.price) || 0;
   return { on, follows: on && follows, name: def.name, unit, qty, total: r2(unit * qty) };
+}
+export const STUCCO_INCLUDED = 'Includes stucco repair';
+function noteStucco(row, estimate, line) {
+  if (!row || !lineIncludesStuccoRepair(estimate, line) || String(row.detail || '').includes(STUCCO_INCLUDED)) return row;
+  row.detail = [row.detail, STUCCO_INCLUDED].filter(Boolean).join(' · ');
+  return row;
+}
+function withStuccoDetail(row, estimate, line) {
+  if (row && lineIncludesStuccoRepair(estimate, line) && Array.isArray(row.details) && !row.details.includes(STUCCO_INCLUDED)) {
+    row.details = [...row.details, STUCCO_INCLUDED];
+  }
+  return row;
+}
+function isStuccoWindow(line) {
+  if (!line || isPrehungLine(line) || isAx650Line(line) || isPrlLine(line) || isMilgardDoorLine(line)) return false;
+  return line.type !== 'patio_door_2p' && !String(line.type || '').includes('door');
+}
+// The estimate-level quantity covers windows in order. A line surcharge covers that line.
+export function lineIncludesStuccoRepair(estimate, line) {
+  if (!line) return false;
+  if ((line.install?.surcharges || []).includes('stucco-repair')) return true;
+  const st = stuccoState(estimate);
+  if (!st.on || st.qty <= 0 || !isStuccoWindow(line)) return false;
+  let left = st.qty;
+  for (const item of estimate?.lines || []) {
+    if (!isStuccoWindow(item)) continue;
+    const qty = Number(item.qty) || 0;
+    if (item === line) return qty > 0 && left > 0;
+    left -= qty;
+    if (left <= 0) return false;
+  }
+  return false;
 }
 // Returns {unitBase, optionsEach, unit, total, rate, wh, mode}
 export function priceWindow(line) {
@@ -1077,7 +1259,7 @@ export const estimates = {
   },
   blank() {
     return { id: uid(), number: this.nextNumber(), created: Date.now(), updated: Date.now(),
-      customer: { name: '', first: '', last: '', address: '', phone: '', email: '' }, lines: [], extras: [], stuccoRepair: { on: false, qty: null }, notes: '', promoCode: '', percentDiscount: 0, taxPct: settings.taxPct, validDays: settings.validDays, saved: false };
+      customer: { name: '', first: '', last: '', address: '', phone: '', email: '' }, lines: [], extras: [], wallMods: [], stuccoRepair: { on: false, qty: null }, notes: '', promoCode: '', percentDiscount: 0, taxPct: settings.taxPct, validDays: settings.validDays, saved: false };
   },
   // current draft: loaded or created on demand (not persisted until it has content)
   current() {
@@ -1093,7 +1275,7 @@ export const estimates = {
   persist() {
     const e = this._cur; if (!e) return;
     if (e.customer) syncCustomerName(e.customer);
-    const has = e.lines.length || (e.extras || []).length || e.stuccoRepair?.on || e.customer.name || e.customer.address || e.customer.phone || e.customer.email || e.notes || e.promoCode || Number(e.percentDiscount) > 0 || e.contract || (e.overlays || []).length;
+    const has = e.lines.length || (e.extras || []).length || (e.wallMods || []).length || e.stuccoRepair?.on || e.customer.name || e.customer.address || e.customer.phone || e.customer.email || e.notes || e.promoCode || Number(e.percentDiscount) > 0 || e.contract || (e.overlays || []).length;
     if (has || this.all()[e.id]) this.save(e);
   },
   duplicate(id) {
@@ -1112,6 +1294,7 @@ export const estimates = {
     delete c.hubspotDealId;
     delete c.hubspotChoice;
     delete c.hubspotPossibleMatch;
+    delete c.leadId;
     delete c.presentedAt;
     delete c.signedAt;
     delete c.sentAt;
@@ -1132,23 +1315,28 @@ export const SHIPPING_HANDLING = 150;
 export const SALES_TAX_PCT = 9.1;
 export const MAX_PERCENT_DISCOUNT = 10;
 
-// Applied percent is never above 10. Negatives and blank values are 0.
+// With no rep profile, the applied percent is never above 10.
+// A saved profile can discount down to that rep's lowest price, and no further.
 export function clampPercentDiscount(value) {
   const n = Number(value);
   if (!Number.isFinite(n) || n <= 0) return 0;
-  return Math.min(MAX_PERCENT_DISCOUNT, n);
+  const cap = marginProfile().enforced ? 100 : MAX_PERCENT_DISCOUNT;
+  return Math.min(cap, n);
 }
 
-// Rejects anything over 10%. A negative entry clamps to 0.
+// Rejects anything over 10% when no profile is enforcing a floor.
+// A negative entry clamps to 0.
 export function parsePercentDiscount(raw) {
   const text = String(raw ?? '').trim().replace(/%$/, '').trim();
   if (!text || text === '.' || text === '-' || text === '-.') return { ok: true, value: 0, error: '' };
   const pending = text.endsWith('.') ? text.slice(0, -1) : text;
-  if (!/^-?\d*\.?\d+$/.test(pending)) return { ok: false, value: 0, error: 'Enter a discount from 0 to 10%.' };
+  const cap = marginProfile().enforced ? 100 : MAX_PERCENT_DISCOUNT;
+  const bad = cap === MAX_PERCENT_DISCOUNT ? 'Enter a discount from 0 to 10%.' : 'Enter a discount from 0 to 100%.';
+  if (!/^-?\d*\.?\d+$/.test(pending)) return { ok: false, value: 0, error: bad };
   const n = Number(pending);
-  if (!Number.isFinite(n)) return { ok: false, value: 0, error: 'Enter a discount from 0 to 10%.' };
+  if (!Number.isFinite(n)) return { ok: false, value: 0, error: bad };
   if (n < 0) return { ok: true, value: 0, error: '', clamped: true };
-  if (n > MAX_PERCENT_DISCOUNT) return { ok: false, value: 0, error: 'Discount cannot be more than 10%.' };
+  if (n > cap) return { ok: false, value: 0, error: cap === MAX_PERCENT_DISCOUNT ? 'Discount cannot be more than 10%.' : 'Enter a discount from 0 to 100%.' };
   return { ok: true, value: n, error: '' };
 }
 // Discount off window cost including glass upcharges. Labor only when that code's appliesToLabor is true.
@@ -1184,6 +1372,13 @@ export function promoResult(e, windows = 0, install = 0) {
   const amount = r2(windowAmount + laborAmount);
   return { applied: true, invalid: false, amount, windowAmount, laborAmount, label: `Discount (${promo.code} · ${promo.label})`, note, promo };
 }
+function marginedMaterial(e) {
+  return r2((e?.lines || []).reduce((sum, line) => {
+    if (!line || line.pricePending || line.unavailable || line.quoteRequired || line.unpriced) return sum;
+    if (isCustomLine(line) || line.pricingMode === 'custom') return sum;
+    return sum + (Number(line.unit) || 0) * (Number(line.qty) || 0);
+  }, 0));
+}
 export function totals(e) {
   const lines = e.lines || [];
   const qtyOf = (l) => Number(l.qty) || 0;
@@ -1192,22 +1387,50 @@ export function totals(e) {
   const addons = r2(lines.reduce((s, l) => s + addonUnit(l.install, l) * qtyOf(l), 0));
   const stucco = stuccoState(e);
   const extras = r2((e.extras || []).reduce((s, x) => s + (droppedExtra(x) ? 0 : (Number(x.amount) || 0)), 0));
-  const promo = promoResult(e, windows, install);
-  const discount = promo.amount;
+  const wall = wallModTotal(e?.wallMods);
+  const wallLines = (e?.wallMods || []).filter((row) => Number(row?.amount) > 0).map((row) => ({
+    id: 'wall-' + row.id, label: row.title || 'Wall Modification', amount: Number(row.amount) || 0,
+  }));
+  const promoIn = promoResult(e, windows, install);
+  let windowOff = promoIn.windowAmount;
+  const laborOff = promoIn.laborAmount;
   const labor = r2(install + addons + stucco.total);
   const shipping = SHIPPING_HANDLING;
-  const afterPromo = Math.max(0, r2(windows - promo.windowAmount));
   const percentDiscount = clampPercentDiscount(e?.percentDiscount);
-  const percentDiscountAmount = r2(afterPromo * percentDiscount / 100);
-  const percentDiscountLabel = `Additional discount (${percentDiscount}%)`;
+  let afterPromo = Math.max(0, r2(windows - windowOff));
+  let percentDiscountAmount = r2(afterPromo * percentDiscount / 100);
+  let floorHit = false;
+  const profile = marginProfile();
+  if (profile.enforced && profile.floor != null && profile.floor < 1 && profile.start < 1) {
+    const margined = marginedMaterial(e);
+    const custom = r2(Math.max(0, windows - margined));
+    const minWindows = r2(r2(margined * (1 - profile.start) / (1 - profile.floor)) + custom);
+    const left = r2(windows - windowOff - percentDiscountAmount);
+    if (left + 0.009 < minWindows) {
+      floorHit = true;
+      const maxOff = r2(Math.max(0, windows - minWindows));
+      if (windowOff >= maxOff) {
+        windowOff = maxOff;
+        percentDiscountAmount = 0;
+      } else percentDiscountAmount = r2(maxOff - windowOff);
+      afterPromo = Math.max(0, r2(windows - windowOff));
+    }
+  }
+  const discount = r2(windowOff + laborOff);
+  const nominalPercent = r2(afterPromo * percentDiscount / 100);
+  const percentDiscountLabel = floorHit && percentDiscountAmount + 0.009 < nominalPercent
+    ? 'Additional discount'
+    : `Additional discount (${percentDiscount}%)`;
   const taxable = Math.max(0, r2(afterPromo - percentDiscountAmount));
   const tax = r2(taxable * SALES_TAX_PCT / 100);
-  const subtotal = r2(windows + labor + extras + shipping - discount - percentDiscountAmount);
+  const subtotal = r2(windows + labor + extras + shipping + wall - discount - percentDiscountAmount);
   const materialsSub = r2(taxable + tax + shipping);
+  const promo = { ...promoIn, windowAmount: windowOff, laborAmount: laborOff, amount: discount };
   return {
-    windows, install, addons, labor, shipping, stucco: stucco.total, stuccoName: stucco.name, stuccoQty: stucco.qty, stuccoUnit: stucco.unit, stuccoOn: stucco.on,
+    windows, install, addons, labor, shipping, wall, wallLines, stucco: stucco.total, stuccoName: stucco.name, stuccoQty: stucco.qty, stuccoUnit: stucco.unit, stuccoOn: stucco.on,
     extras, discount, discountLabel: promo.label, promo, percentDiscount, percentDiscountAmount, percentDiscountLabel,
     subtotal, materialsSub, taxable, tax, taxPct: SALES_TAX_PCT, total: r2(subtotal + tax),
+    floorHit, floorMessage: floorHit ? FLOOR_MESSAGE : '',
     count: lines.reduce((s, l) => s + qtyOf(l), 0),
   };
 }
@@ -1225,10 +1448,23 @@ export function quoteTotalRows(t) {
   if (materialOff) rows.push({ id: 'discount', label: t.discountLabel || 'Discount', amount: -materialOff, discount: true });
   if (t.percentDiscountAmount) rows.push({ id: 'percentDiscount', label: t.percentDiscountLabel || 'Additional discount', amount: -t.percentDiscountAmount, discount: true });
   rows.push({ id: 'install', label: 'Installation', amount: t.labor, strong: true });
+  for (const wall of t.wallLines || []) rows.push(wall);
   if (laborOff) rows.push({ id: 'laborDiscount', label: t.discountLabel || 'Discount', amount: -laborOff, discount: true });
   rows.push({ id: 'shipping', label: 'Shipping', amount: t.shipping });
   if (t.extras) rows.push({ id: 'extras', label: 'Additional items', amount: t.extras });
   rows.push({ id: 'tax', label: 'Sales tax', amount: t.tax });
+  return attachFloorNote(rows, t, false);
+}
+function attachFloorNote(rows, t, preferInstall) {
+  if (!t?.floorHit) return rows;
+  const discounts = rows.filter((row) => row.discount);
+  const host = preferInstall
+    ? rows.find((row) => row.id === 'install')
+    : (discounts[discounts.length - 1] || rows.find((row) => row.id === 'install'));
+  if (host) {
+    host.note = t.floorMessage || FLOOR_MESSAGE;
+    host.noteId = 'floor-message';
+  }
   return rows;
 }
 // Client-facing rows: itemized materials stay on the window lines. Labor, add-ons, and stucco are one Installation amount.
@@ -1239,8 +1475,10 @@ export function summaryLines(t, { includeMaterials = true } = {}) {
   if (t.discount) rows.push({ id: 'discount', label: t.discountLabel || 'Discount', amount: -t.discount, discount: true });
   if (t.percentDiscountAmount) rows.push({ id: 'percentDiscount', label: t.percentDiscountLabel || 'Additional discount', amount: -t.percentDiscountAmount, discount: true });
   rows.push({ id: 'install', label: 'Installation', amount: t.labor });
+  for (const wall of t.wallLines || []) rows.push(wall);
   rows.push({ id: 'shipping', label: 'Shipping & Handling', amount: t.shipping });
   if (t.extras) rows.push({ id: 'extras', label: 'Additional items', amount: t.extras });
   rows.push({ id: 'tax', label: `Sales Tax (${SALES_TAX_PCT}%)`, amount: t.tax });
-  return includeMaterials ? rows : rows.filter((row) => !MATERIAL_SUMMARY.has(row.id));
+  const visible = includeMaterials ? rows : rows.filter((row) => !MATERIAL_SUMMARY.has(row.id));
+  return attachFloorNote(visible, t, !includeMaterials);
 }

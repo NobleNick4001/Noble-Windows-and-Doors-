@@ -1,6 +1,6 @@
-import { $, h, loadData } from './core.js';
+import { $, h, loadData, estimates, repriceDraftLines, dismissToast } from './core.js';
 import { icon, svg } from './icons.js';
-import { startAuth, isAdmin, mountAccount, signIn, signUp, consumeAuthMessage, paintConnection } from './cloud.js';
+import { startAuth, isAdmin, mountAccount, signIn, signUp, consumeAuthMessage, paintConnection, applyOwnMargin } from './cloud.js';
 import { renderLogin } from './pages/auth.js';
 import * as calculator from './pages/calculator.js';
 import * as prehung from './pages/prehung-ui.js';
@@ -20,6 +20,7 @@ import * as report from './pages/report.js';
 import * as sales from './pages/sales.js';
 import * as more from './pages/more.js';
 import * as leads from './pages/leads.js';
+import * as repProfiles from './pages/rep-profiles.js';
 import { mineAttentionTotal } from './attention.js';
 
 const NAV = [
@@ -30,14 +31,14 @@ const NAV = [
   ['saved', 'Mine', 'folder'],
   ['more', 'More', 'grid'],
 ];
-const MORE_ROUTES = new Set(['more', 'followups', 'options', 'gallery', 'preview', 'settings', 'admin', 'accounts', 'leads']);
+const MORE_ROUTES = new Set(['more', 'followups', 'options', 'gallery', 'preview', 'settings', 'admin', 'accounts', 'leads', 'rep-profiles']);
 
 const ROUTES = [
   ['calculator', 'Quote', 'calculator', (r) => calculator.render(r)],
   ['doors', 'Doors', 'door', (r) => prehung.render(r)],
   ['brochures', 'Brochures', 'brochures', (r) => brochures.render(r)],
   ['estimate', 'Estimate', 'estimate', (r, sub) => (sub === 'print' ? estimate.renderPrint(r) : sub === 'present' ? estimate.renderPresent(r) : sub === 'contract' ? contract.render(r) : estimate.render(r))],
-  ['saved', 'Mine', 'folder', (r, sub, extra) => (sub === 'sales' ? sales.renderRep(r, extra) : sub === 'leads' ? (extra ? leads.renderDetail(r, extra) : leads.renderRep(r)) : sub === 'followups' ? followups.render(r) : estimate.renderList(r))],
+  ['saved', 'Mine', 'folder', (r, sub, extra) => (sub === 'sales' ? sales.renderRep(r, extra) : sub === 'leads' ? (extra ? leads.renderDetail(r, extra) : leads.renderRep(r)) : sub === 'active' ? leads.renderActive(r) : sub === 'followups' ? followups.render(r) : estimate.renderList(r))],
   ['more', 'More', 'grid', (r) => more.render(r)],
   ['leads', 'Leads', 'followups', (r) => leads.renderAdmin(r)],
   ['followups', 'Follow-ups', 'followups', (r) => followups.render(r)],
@@ -50,7 +51,10 @@ const ROUTES = [
 function allRoutes() {
   const list = [...ROUTES];
   const inserts = [];
-  if (isAdmin()) inserts.push(['admin', 'Admin', 'user', (r, sub, extra) => (sub === 'dashboard' ? sales.renderAdmin(r, extra) : sub === 'report' ? report.render(r, sub, extra) : admin.render(r))]);
+  if (isAdmin()) {
+    inserts.push(['admin', 'Admin', 'user', (r, sub, extra) => (sub === 'dashboard' ? sales.renderAdmin(r, extra) : sub === 'report' ? report.render(r, sub, extra) : admin.render(r))]);
+    inserts.push(['rep-profiles', 'Rep profiles', 'user', (r) => repProfiles.render(r)]);
+  }
   inserts.push(['accounts', 'Accounts', 'shield', (r) => accounts.render(r), !isAdmin()]);
   list.splice(3, 0, ...inserts);
   return list;
@@ -78,15 +82,10 @@ function paintNav(active) {
       link.setAttribute('aria-label', `More, ${followups.dueCount()} follow-ups due`);
     }
     if (id === 'saved') {
-      const leadsN = leads.uncalledCount();
-      const dueN = followups.dueCount();
-      const mineN = mineAttentionTotal(leadsN, dueN);
-      if (mineN > 0) {
-        link.append(h('span', { class: 'nav-badge' + (leads.uncalledOverdueCount() > 0 ? ' late' : ''), id: 'lead-badge' }, String(mineN)));
-        const parts = [];
-        if (leadsN) parts.push(`${leadsN} new lead${leadsN === 1 ? '' : 's'}`);
-        if (dueN) parts.push(`${dueN} follow-up${dueN === 1 ? '' : 's'} due`);
-        link.setAttribute('aria-label', `Mine, ${parts.join(', ')}`);
+      const leadsN = mineAttentionTotal(leads.uncalledCount());
+      if (leadsN > 0) {
+        link.append(h('span', { class: 'nav-badge' + (leads.uncalledOverdueCount() > 0 ? ' late' : ''), id: 'lead-badge' }, String(leadsN)));
+        link.setAttribute('aria-label', `Mine, ${leadsN} new lead${leadsN === 1 ? '' : 's'}`);
       }
     }
     return link;
@@ -113,6 +112,7 @@ function route() {
   obscure.stop();
   stopFrameTypes();
   document.body.dataset.route = r[0] + (sub ? '-' + sub : '');
+  if (r[0] !== 'estimate') dismissToast();
   paintNav(MORE_ROUTES.has(r[0]) ? 'more' : r[0]);
   ensureOfflineBar();
   paintConnection();
@@ -146,6 +146,13 @@ function boot() {
     window.addEventListener('nwd-access', () => { if (unlocked) route(); });
     window.addEventListener('nwd-followups', () => { if (unlocked) paintNav(navActive()); });
     window.addEventListener('nwd-leads', () => { if (unlocked) paintNav(navActive()); });
+    window.addEventListener('nwd-margin', () => {
+      if (!unlocked) return;
+      const id = estimates.currentId();
+      const cur = id && estimates.all()[id];
+      if (cur && repriceDraftLines(cur)) estimates.save(cur);
+      route();
+    });
     window.addEventListener('online', () => paintConnection());
     window.addEventListener('offline', () => paintConnection());
   }
@@ -162,6 +169,10 @@ function boot() {
     onReady: async () => {
       try {
         await loadData();
+        await applyOwnMargin();
+        const id = estimates.currentId();
+        const cur = id && estimates.all()[id];
+        if (cur && repriceDraftLines(cur)) estimates.save(cur);
       } catch (e) {
         document.body.classList.remove('auth-locked');
         $('#app').textContent = 'Could not load data files: ' + e.message;

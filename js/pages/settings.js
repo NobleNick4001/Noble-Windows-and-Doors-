@@ -39,7 +39,7 @@ export function render(root) {
       h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: s.roundToDollar ? 'checked' : null, onchange: (e) => { s.roundToDollar = e.target.checked; commit(); } }), h('span', {}, 'Round prices to whole dollars')),
       f('Estimate valid for (days)', () => s.validDays, (v) => (s.validDays = parseInt(v) || 30), 'number'),
       h('p', { class: 'fine' }, 'Installation is one price. Shipping is $150. Sales tax is 9.1% of the materials.'),
-      h('p', { class: 'fine', id: 'prl-rate-note' }, 'PRL multi-slide and bifold prices are in data/prl.json. Bronze anodized, 3 to 5 panels, inside the sheet’s width and height. Anything else says Get a PRL quote or is left blank.')));
+      h('p', { class: 'fine', id: 'prl-rate-note' }, 'PRL multi-slide and bifold prices are in data/prl.json. Bronze anodized, 3 to 5 panels. Multi-slide width minimum is 24 in per panel. A narrow interlock is $360. A 1 in. narrow stile is priced by stile height. Anything else says Get a PRL quote or is left blank.')));
   }
   // rate table viewer (admin). Fitted cells are selling prices from the quote model.
   const trimNum = (n) => String(Math.round(Number(n) * 10000) / 10000);
@@ -91,7 +91,7 @@ export function render(root) {
       : b.id === 'iwc'
         ? '8200 windows and 8900 doors in Bronze Anodized are from quotes. Clear Anodized, Mojave Beige, and White use the custom supplier-price line.'
         : 'Andersen 100 is the iQ formula: base + $ per inch of width and height + $ per sq ft, then flush fin (factor + adder) and a flat color adder, rounded up to the next dollar. White is the base. Any non-white exterior adds $90.57, and a black interior adds that again. The 2-panel patio door has its own color adders. Nail fin is the base price. E marks the old $/inch table, which is not the selling price.';
-    wrap.append(h('div', { class: 'card' }, h('h3', {}, `${b.name} material rates`), h('div', { class: 'scroll' }, h('table', { class: 'rates' }, h('thead', {}, h('tr', {}, h('th', {}, 'Series'), h('th', {}, 'Color'), ...typeIds.map((t) => h('th', {}, typeName(t))))), h('tbody', {}, rows))),
+    wrap.append(h('div', { class: 'card' }, h('h3', {}, `${b.name} material rates`), h('div', { class: 'scroll rate-scroll' }, h('table', { class: 'rates' }, h('thead', {}, h('tr', {}, h('th', {}, 'Series'), h('th', {}, 'Color'), ...typeIds.map((t) => h('th', {}, typeName(t))))), h('tbody', {}, rows))),
       h('p', { class: 'fine' }, note)));
   }
   root.replaceChildren(wrap);

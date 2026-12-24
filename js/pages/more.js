@@ -12,6 +12,7 @@ const LINKS = [
 ];
 
 const ADMIN_LINKS = [
+  ['rep-profiles', 'Rep profiles', 'Starting price and lowest price'],
   ['admin', 'Admin', 'People and estimates'],
   ['accounts', 'Accounts', 'Passwords and HubSpot owners'],
   ['admin/dashboard', 'Team sales', 'This month by rep'],

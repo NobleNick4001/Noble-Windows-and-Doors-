@@ -1,7 +1,7 @@
 // Accounts and durable sync. supabase-js is the vendored bundle so sign-in does
 // not wait on cdn.jsdelivr.net. That URL is only a fallback if the local file throws.
 // The publishable key is a client key.
-import { h, store, estimates, totals, summaryLines, toast, browserOffline, OFFLINE_MESSAGE } from './core.js';
+import { h, store, estimates, totals, summaryLines, toast, browserOffline, OFFLINE_MESSAGE, setMarginProfile, clearMarginProfile, validateMarginPercents } from './core.js';
 import { canDeleteEstimate, wasPresented } from './mine-rules.js';
 import { passwordError, publicPasswordFailure, recoveryFromHash, toPublicAccount } from '../supabase/functions/account-passwords/password.js';
 
@@ -655,8 +655,8 @@ export async function markPresented(e, opts = {}) {
 }
 
 export async function markLost(e) {
-  if (e.status !== 'presented') {
-    toast('Only a presented estimate can be marked lost.');
+  if (e.status !== 'presented' && e.status !== 'signed') {
+    toast('Only a shown or signed estimate can be marked no.');
     return { ok: false };
   }
   ensureRemote(e);
@@ -671,18 +671,19 @@ export async function markLost(e) {
 }
 
 export async function markWon(e) {
-  if (e.status !== 'presented') {
-    toast('Only a presented estimate can be marked won.');
+  if (e.status !== 'signed') {
+    toast('Sign the agreement before marking the deposit paid.');
     return { ok: false };
   }
   ensureRemote(e);
   e.status = 'won';
   e.wonAt = new Date().toISOString();
+  e.depositPaidAt = e.wonAt;
   estimates.save(e);
   addOps(e.remoteId, ['won']);
   const hub = await flushFocused(e.remoteId);
-  if (hub?.ok) toast('Marked won. HubSpot deal moved to Closed Won.');
-  else toast('Marked won and saved. HubSpot sync is not available yet.');
+  if (hub?.ok) toast('Deposit paid. HubSpot deal moved to Closed Won.');
+  else toast('Deposit paid and saved. HubSpot sync is not available yet.');
   return hub || { ok: false, skipped: true };
 }
 
@@ -766,6 +767,24 @@ export async function loadFollowUps() {
   return { rows: (data || []).filter((row) => row.estimates && !row.estimates.deleted_at) };
 }
 
+export async function logFollowUp({ followUpId, estimateId, type, outcome, note }) {
+  if (browserOffline()) return { ok: false, error: OFFLINE_MESSAGE };
+  const sb = await getSupabase();
+  if (!sb) return { ok: false, error: 'Sign in to log a follow-up.' };
+  const { data, error } = await sb.functions.invoke('hubspot-sync', {
+    body: {
+      action: 'log-followup',
+      followUpId: followUpId || '',
+      estimateId: estimateId || '',
+      type,
+      outcome,
+      note: note || '',
+    },
+  });
+  if (error || !data?.ok) return { ok: false, error: plainLoadError(data?.error || error?.message || 'The follow-up was not logged.') };
+  return { ok: true, data };
+}
+
 export async function completeFollowUp(id) {
   if (browserOffline()) return { ok: false, error: OFFLINE_MESSAGE };
   const sb = await getSupabase();
@@ -777,11 +796,12 @@ export async function completeFollowUp(id) {
   return { ok: true, data };
 }
 
-export async function snoozeFollowUp(id) {
+export async function snoozeFollowUp(id, days = 1) {
   if (browserOffline()) return { ok: false, error: OFFLINE_MESSAGE };
   const sb = await getSupabase();
   if (!sb) return { ok: false, error: 'Sign in to snooze a follow-up.' };
-  const { data, error } = await sb.functions.invoke('hubspot-sync', { body: { action: 'snooze-followup', followUpId: id } });
+  const span = Number(days) === 3 ? 3 : 1;
+  const { data, error } = await sb.functions.invoke('hubspot-sync', { body: { action: 'snooze-followup', followUpId: id, days: span } });
   if (error || !data?.ok) return { ok: false, error: plainLoadError(data?.error || error?.message || 'The follow-up was not snoozed.') };
   return { ok: true, data };
 }
@@ -1195,11 +1215,26 @@ export function mountAccount(el) {
   if (!el) return;
   if (!me) { el.replaceChildren(); return; }
   const who = profile?.full_name || profile?.email || 'Signed in';
+  const pop = h('div', { class: 'account-pop', id: 'account-pop', hidden: true },
+    h('p', { class: 'fine', id: 'account-pop-name' }, who),
+    h('button', { type: 'button', class: 'btn sm', id: 'btn-signout-menu', onclick: () => signOut() }, 'Sign out'));
   el.replaceChildren(
     h('span', { class: 'syncdot', id: 'sync-state' }),
     h('span', { class: 'sync-word', id: 'sync-word' }, 'Saved'),
-    h('span', { class: 'who' }, who),
-    h('button', { type: 'button', class: 'btn sm', id: 'btn-signout', onclick: () => signOut() }, 'Sign out'));
+    h('span', { class: 'who account-full' }, who),
+    h('button', { type: 'button', class: 'btn sm account-full', id: 'btn-signout', onclick: () => signOut() }, 'Sign out'),
+    h('button', {
+      type: 'button',
+      class: 'btn sm',
+      id: 'account-menu',
+      'aria-expanded': 'false',
+      'aria-label': 'Account menu',
+      onclick: () => {
+        pop.hidden = !pop.hidden;
+        document.getElementById('account-menu')?.setAttribute('aria-expanded', pop.hidden ? 'false' : 'true');
+      },
+    }, 'Account'),
+    pop);
   setSyncState(browserOffline() ? 'off' : 'ok');
   paintConnection();
 }
@@ -1561,6 +1596,90 @@ export async function setTemporaryPassword(email, password) {
     email: String(email || '').trim().toLowerCase(),
     password,
   });
+}
+
+const MARGIN_KEY = 'nwd.repMargins';
+
+function readLocalMargins() {
+  const rows = store.get(MARGIN_KEY, []);
+  return Array.isArray(rows) ? rows : [];
+}
+
+function writeLocalMargins(rows) {
+  store.set(MARGIN_KEY, rows);
+}
+
+export async function loadRepMargins() {
+  const local = readLocalMargins();
+  try {
+    const sb = await getSupabase();
+    if (!sb) return { people: local, remote: false };
+    const { data, error } = await sb.from('rep_margin_profiles').select('email, full_name, start_margin, floor_margin');
+    if (error) return { people: local, remote: false, error: error.message };
+    const remote = (data || []).map((row) => ({
+      email: String(row.email || '').trim().toLowerCase(),
+      full_name: row.full_name || '',
+      start_margin: Number(row.start_margin),
+      floor_margin: Number(row.floor_margin),
+    })).filter((row) => row.email);
+    const byEmail = new Map(local.map((row) => [row.email, row]));
+    for (const row of remote) byEmail.set(row.email, row);
+    const people = [...byEmail.values()];
+    writeLocalMargins(people);
+    return { people, remote: true };
+  } catch (err) {
+    return { people: local, remote: false, error: err instanceof Error ? err.message : 'Could not load rep profiles.' };
+  }
+}
+
+export async function saveRepMargin({ email, fullName, startPct, floorPct }) {
+  const invalid = validateMarginPercents(startPct, floorPct);
+  if (invalid) return { error: invalid };
+  const row = {
+    email: String(email || '').trim().toLowerCase(),
+    full_name: String(fullName || '').trim(),
+    start_margin: Math.round(Number(startPct) * 100) / 10000,
+    floor_margin: Math.round(Number(floorPct) * 100) / 10000,
+  };
+  if (!row.email.includes('@')) return { error: 'Enter an email address.' };
+  if (!row.full_name) return { error: 'Enter a name.' };
+  const people = readLocalMargins().filter((item) => item.email !== row.email);
+  people.push(row);
+  writeLocalMargins(people);
+  if (row.email === String(profile?.email || '').trim().toLowerCase()) {
+    setMarginProfile({ email: row.email, start: row.start_margin, floor: row.floor_margin, enforced: true });
+    window.dispatchEvent(new Event('nwd-margin'));
+  }
+  try {
+    const sb = await getSupabase();
+    if (!sb) return { ok: true, remote: false, row };
+    const { error } = await sb.from('rep_margin_profiles').upsert({
+      email: row.email,
+      full_name: row.full_name,
+      start_margin: row.start_margin,
+      floor_margin: row.floor_margin,
+      updated_at: new Date().toISOString(),
+    }, { onConflict: 'email' });
+    if (error) return { ok: true, remote: false, error: error.message, row };
+    return { ok: true, remote: true, row };
+  } catch (err) {
+    return { ok: true, remote: false, error: err instanceof Error ? err.message : 'Saved on this iPad only.', row };
+  }
+}
+
+export async function applyOwnMargin() {
+  const email = String(profile?.email || '').trim().toLowerCase();
+  if (!email) {
+    clearMarginProfile();
+    return;
+  }
+  const { people } = await loadRepMargins();
+  const row = (people || []).find((item) => item.email === email);
+  if (!row || !Number.isFinite(Number(row.start_margin))) {
+    clearMarginProfile();
+    return;
+  }
+  setMarginProfile({ email, start: row.start_margin, floor: row.floor_margin, enforced: true });
 }
 
 export async function loadSignatures(contractId) {

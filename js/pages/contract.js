@@ -2,8 +2,8 @@ import { h, fmt, data, settings, saveSettings, brandById, typeName, colorName, i
 import { migratePrehungEstimate } from '../prehung.js';
 import { mountSignature } from '../sign.js';
 import { makeContractPdf, makeEstimatePdf, moneyWords, contractPay } from '../pdf.js';
-import { recordSigned } from '../cloud.js';
-import { compactWindowList } from './estimate.js';
+import { recordSigned, markWon } from '../cloud.js';
+import { compactWindowList, wallModView } from './estimate.js';
 import { icon } from '../icons.js';
 
 const fdate = (t) => new Date(t).toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' });
@@ -65,9 +65,9 @@ export function buildSpec(e) {
   }
   const addBits = [...counts.entries()].map(([name, n]) => `${name} on ${n} window${n === 1 ? '' : 's'}`);
   const st = stuccoState(e);
-  const paint = st.on && st.qty ? ` Includes stucco repair and paint for ${st.qty} window${st.qty === 1 ? '' : 's'}.` : ' Does not include paint.';
+  const stucco = st.on && st.qty ? ` Includes stucco repair for ${st.qty} window${st.qty === 1 ? '' : 's'}.` : '';
   const adds = addBits.length ? ` Add-ons: ${addBits.join('; ')}.` : '';
-  return (parts.join(' ') || 'Work to be confirmed.') + ' Labor and materials.' + paint + adds;
+  return (parts.join(' ') || 'Work to be confirmed.') + ' Labor and materials.' + stucco + adds;
 }
 
 function blankContract() {
@@ -148,10 +148,11 @@ export function render(root) {
     field('Email Address:', e.customer.email, { id: 'ag-email', edit: true, type: 'email', oninput: (ev) => { e.customer.email = ev.target.value; save(); } }),
     spec,
     h('button', { type: 'button', class: 'link', id: 'spec-rebuild', onclick: () => { c.specsEdited = false; c.specifications = buildSpec(e); const box = document.getElementById('contract-spec'); if (box) box.value = c.specifications; save(); } }, 'Rebuild summary from the estimate'),
-    (e.lines || []).length ? h('div', { id: 'agreement-windows' }, h('div', { class: 'ag-lbl' }, (e.lines || []).some(isPrehungLine) ? 'Windows & doors' : 'Windows'), compactWindowList(e.lines, { always: true, id: 'agreement-window-lines' })) : null,
+    (e.lines || []).length ? h('div', { id: 'agreement-windows' }, h('div', { class: 'ag-lbl' }, (e.lines || []).some(isPrehungLine) ? 'Windows & doors' : 'Windows'), compactWindowList(e.lines, { always: true, id: 'agreement-window-lines', estimate: e })) : null,
+    wallModView(e.wallMods),
     field('Estimated completion date:', c.completionDate, { id: 'ag-complete', edit: true, type: 'date', oninput: (ev) => { c.completionDate = ev.target.value; save(); } }),
     h('div', { class: 'ag-money', id: 'contract-money' },
-      ...summaryLines(totals(e)).flatMap((row) => [h('div', { class: 'line' + (row.discount ? ' discount' : ''), id: 'contract-' + row.id }, h('span', {}, row.label), h('b', {}, rowAmountText(row))), row.note ? h('p', { class: 'fine', id: 'contract-labor-note' }, row.note) : null].filter(Boolean)),
+      ...summaryLines(totals(e)).flatMap((row) => [h('div', { class: 'line' + (row.discount ? ' discount' : ''), id: 'contract-' + row.id }, h('span', {}, row.label), h('b', {}, rowAmountText(row))), row.note ? h('p', { class: row.noteId ? 'note' : 'fine', id: row.noteId || 'contract-labor-note' }, row.note) : null].filter(Boolean)),
       h('div', { class: 'line' }, h('span', {}, 'Project Total Cost'), h('b', { id: 'contract-total' }, fmt(pay().total))),
       h('div', { class: 'line' }, h('span', {}, a.depositLabel), h('b', { id: 'contract-deposit' }, fmt(pay().deposit))),
       h('div', { class: 'line' }, h('span', {}, a.balanceLabel), h('b', { id: 'contract-balance' }, fmt(pay().balance)))),
@@ -181,6 +182,8 @@ export function render(root) {
     h('p', { class: 'fine' }, 'Purchaser 1 signs page 1 and page 2. Purchaser 2 is optional. Email uses the share sheet on iPhone and iPad so Mail can attach both PDFs. The customer address is copied for you to paste.'),
     stale,
     h('button', { type: 'button', class: 'btn primary xl', id: 'btn-send', onclick: () => send(e, c, a) }, 'Email contract and estimate'),
+    e.status === 'signed' ? h('button', { type: 'button', class: 'btn primary xl', id: 'btn-deposit', onclick: () => markWon(e) }, 'Deposit paid') : null,
+    e.status === 'won' ? h('p', { class: 'fine', id: 'deposit-paid-note' }, 'Deposit paid. This counts as a sale.') : null,
     fallback,
     h('a', { class: 'btn', href: '#/estimate', id: 'btn-back-est' }, icon('arrow'), 'Back to estimate'));
 
@@ -225,7 +228,7 @@ async function send(e, c, a) {
     const model = {
       agreement: a, company: settings.company, number: e.number, customer: e.customer,
       submittedBy: c.submittedBy, specifications: c.specifications, completionDate: c.completionDate,
-      pay, summary: summaryLines(totals(e)), words: moneyWords(pay.total), initials: c.initials, signatures: sig, signedOn: c.signedOn, lines: e.lines,
+      pay, summary: summaryLines(totals(e)), words: moneyWords(pay.total), initials: c.initials, signatures: sig, signedOn: c.signedOn, lines: e.lines, wallMods: e.wallMods, stuccoRepair: e.stuccoRepair,
     };
     const contractBlob = await makeContractPdf(model);
     const estimateBlob = await makeEstimatePdf(e);

@@ -13,8 +13,9 @@ export function attention(name) {
   return Number.isFinite(n) && n > 0 ? n : 0;
 }
 
-export function mineAttentionTotal(leadsN, followN) {
+// The Mine tab bubble is new leads only. Follow-ups due are the More bubble,
+// so the same call is not counted on both icons.
+export function mineAttentionTotal(leadsN) {
   const leads = Math.max(0, Number(leadsN) || 0);
-  const follow = Math.max(0, Number(followN) || 0);
-  return leads + follow;
+  return leads;
 }

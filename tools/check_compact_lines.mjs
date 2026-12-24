@@ -45,6 +45,7 @@ eq(mixed.detail, '30″ × 40″ · Black / White · Qty 2', 'mixed color and qt
 eq(mixed.price, 200, 'qty times unit');
 const bare = compactWindowLine({ label: 'Hall', brand: 'milgard', series: 'V250', type: 'picture', color: 'ww', w: 20, h: 20, qty: 1, unit: 1, options: [] });
 if (bare.detail.includes('Screen')) fail('screen must not be invented');
+if (!(bare.features || []).includes('Screen included')) fail('customer features should list the Milgard screen');
 const mull = compactWindowLine({ label: 'Bay', brand: 'milgard', series: 'V300', type: 'hslider', color: 'ww', w: 36, h: 48, qty: 1, unit: 1, unitsPerLine: 3, options: ['screen'] });
 if (!mull.detail.includes('3 units')) fail('mull count missing');
 
@@ -69,6 +70,9 @@ const contract = readFileSync(new URL('../js/pages/contract.js', import.meta.url
 if (!calc.includes('FRAME_TYPE_WARNING') || !calc.includes("id: 'frame-warn'")) fail('calculator should show the frame warning');
 if (!est.includes('FRAME_TYPE_WARNING') || !est.includes("'frame-warn-' + l.id")) fail('estimate lines should show the frame warning');
 if (!est.includes('compactWindowList') || !est.includes("id: 'sh-compact'")) fail('present view should use the compact window list');
+if (!est.includes('feat-list') || !est.includes('lineFeatures')) fail('customer sheet should list features');
+const builder = est.slice(est.indexOf("class: 'lineitem'"), est.indexOf('li-install-'));
+if (builder.includes('feat-list') || builder.includes('lineFeatures')) fail('features leaked into the rep builder');
 if (est.includes("id: 'quote-lines'") || est.includes('drawElevation')) fail('present view should not use the letter table or elevations');
 if (!est.includes('includeMaterials: false')) fail('present sheet already lists the window subtotal above the totals');
 if (!pdf.includes('writeCompactWindows') || !pdf.includes('ascii: true')) fail('agreement pdf should keep the compact lines');

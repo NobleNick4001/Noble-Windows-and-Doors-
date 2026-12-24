@@ -358,6 +358,15 @@ function focusRoom() {
   });
 }
 
+function focusWidth() {
+  requestAnimationFrame(() => {
+    const el = document.getElementById('in-w');
+    if (!el) return;
+    try { el.focus({ preventScroll: true }); } catch { el.focus(); }
+    el.scrollIntoView({ block: 'center' });
+  });
+}
+
 export function render(root) {
   const brand = normalize();
   function rerender() { render(root); }
@@ -419,7 +428,7 @@ export function render(root) {
   left.append(h('h3', {}, '1 · Product'));
   left.append(h('p', { class: 'fine' }, intro));
   left.append(pickRow('Series', brand.series.map((s) => [s.id, s.name]), calc.series, (id) => { calc.series = id; persist(); rerender(); }));
-  left.append(pickRow(door ? 'Door' : 'Style', typeIds.map((t) => [t, typeName(t)]), calc.type, (id) => { calc.type = id; persist(); rerender(); }));
+  left.append(pickRow(door ? 'Door' : 'Style', typeIds.map((t) => [t, typeName(t, 'code'), typeName(t, 'hint')]), calc.type, (id) => { calc.type = id; persist(); rerender(); }));
   if (archOver) left.append(h('p', { class: 'fine', id: 'arch-over-note' }, 'Arch over the slider is two lines: the equal-leg arch at this width (rise about one quarter of the width) and the slider at this width and height. No mull charge. Andersen has no eyebrow.'));
   else if (integral) left.append(h('p', { class: 'fine', id: 'twin-note' }, 'This is one factory twin. Enter the overall width and height. The price is for that combined unit, not two single windows. Quantity is how many twins.'));
   left.append(h('div', { class: 'room-size' },
@@ -568,8 +577,8 @@ export function render(root) {
     calc.w = '';
     calc.h = '';
     persist();
-    toast(`${location} added · ${fmt(p.combo ? p.parts.reduce((s, part) => s + part.unit, 0) : p.unit * a.qty)}`);
+    toast('Added to quote');
     rerender();
-    focusRoom();
+    focusWidth();
   }
 }

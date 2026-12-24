@@ -1,4 +1,4 @@
-import { h, fmt, esc, data, settings, typeName, colorById, brandById, priceWindow, installUnit, addonNames, installLabel, defaultInstall, estimates, totals, summaryLines, stuccoState, windowCount, findPromo, parsePercentDiscount, toast, uid, lineOptionNames, compactWindowLine, windowSections, needsFrameWarning, FRAME_TYPE_WARNING, browserOffline, OFFLINE_MESSAGE, captureView, restoreView, linePriceText, PRICE_PENDING_LABEL, seriesColorIds, sizeLimitText, isIntegralType, FLUSH_FIN_NOTE, isPrehungLine, isAx650Line, isPrlLine, rowAmountText, syncCustomerName, joinCustomerName } from '../core.js';
+import { h, fmt, esc, data, settings, typeName, colorById, brandById, priceWindow, installUnit, addonNames, installLabel, defaultInstall, estimates, totals, summaryLines, stuccoState, windowCount, lineIncludesStuccoRepair, findPromo, parsePercentDiscount, toast, uid, lineOptionNames, compactWindowLine, windowSections, needsFrameWarning, FRAME_TYPE_WARNING, browserOffline, OFFLINE_MESSAGE, captureView, restoreView, linePriceText, PRICE_PENDING_LABEL, seriesColorIds, sizeLimitText, isIntegralType, FLUSH_FIN_NOTE, isPrehungLine, isAx650Line, isPrlLine, rowAmountText, syncCustomerName, joinCustomerName, lineFeatures, marginProfile } from '../core.js';
 import { mineTabs } from '../mine-tabs.js';
 import { prehungEstimateRow } from './prehung-ui.js';
 import { prehungSizeText, prehungSummary, migratePrehungEstimate } from '../prehung.js';
@@ -6,9 +6,12 @@ import { isMilgardDoorLine, doorColorLabel, PENDING_WINDOW_STYLES } from '../mil
 import { droppedExtra } from '../held-configs.js';
 import { doorInstallEditor, milgardLineEditor, ax650LineEditor } from './milgard-ui.js';
 import { prlLineEditor } from './prl-ui.js';
+import { WALL_STRUCTURAL, refreshWallMod, snapHalfFoot, wallModAmount, wallModRate, wallModText } from '../wall-mod.js';
 import { prlDescription, PRL_QUOTE_LABEL } from '../prl.js';
 import { ax650Description, ax650Model } from '../ax650.js';
-import { markPresented, preparePresented, applyHubspotChoice, userId, refreshEstimates, sendEstimateEmail, canSeeAllEstimates, isAdmin, markLost, markWon, reopenEstimate, recordAppointment } from '../cloud.js';
+import { markPresented, preparePresented, applyHubspotChoice, userId, refreshEstimates, sendEstimateEmail, canSeeAllEstimates, isAdmin, markLost, markWon, reopenEstimate, recordAppointment, ensureRemote, flush, linkLeadEstimate } from '../cloud.js';
+import { refresh as refreshLeads, leadsForEstimate } from './leads.js';
+import { applyLeadFill, customerHasText, filterPickerLeads, leadCity } from '../lead-fill.js';
 import { MINE_FILTERS, canDeleteEstimate, inMineFolder, mineCounts, mineSearchMatch } from '../mine-rules.js';
 import { lostConfirm, wonConfirm, deleteConfirm } from './lost.js';
 import { renderRep } from './sales.js';
@@ -31,10 +34,10 @@ window.addEventListener('nwd-delete-failed', (ev) => {
 });
 const fdate = (t) => new Date(t).toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' });
 function statusLabel(status) {
-  if (status === 'signed') return 'Signed';
+  if (status === 'signed') return 'Signed, deposit due';
   if (status === 'presented') return 'Shown';
-  if (status === 'lost') return 'Lost';
-  if (status === 'won') return 'Won';
+  if (status === 'lost') return 'No';
+  if (status === 'won') return 'Deposit paid';
   return 'Draft';
 }
 async function confirmWon(e, rerender) {
@@ -55,7 +58,7 @@ async function confirmLost(e, rerender) {
   finally { lostUi.busy = false; rerender(); }
 }
 
-function lineDesc(l) {
+function lineDesc(l, form) {
   if (isPrehungLine(l)) return prehungSummary(data.prehung, l).title;
   if (isAx650Line(l)) {
     const d = ax650Description(data.ax650, l);
@@ -69,25 +72,43 @@ function lineDesc(l) {
   const mull = Number(l.unitsPerLine) > 1 ? ` · ${l.unitsPerLine} units` : '';
   const color = isMilgardDoorLine(l) ? (doorColorLabel(l.series, l.color) || colorById(l.color)?.name || l.color) : (colorById(l.color)?.name || l.color);
   const head = l.shape === 'eyebrow' ? ' eyebrow' : '';
-  return `${custom}${brandById(l.brand)?.name || l.brand} ${l.series} ${typeName(l.type)}${head}, ${color}${mull}`;
+  const style = typeName(l.type, form === 'code' ? 'code' : undefined);
+  return `${custom}${brandById(l.brand)?.name || l.brand} ${l.series} ${style}${head}, ${color}${mull}`;
+}
+function typeChip(t, on, onclick) {
+  const code = typeName(t, 'code');
+  const full = typeName(t);
+  const hint = typeName(t, 'hint');
+  const tip = code !== full ? full : '';
+  return h('button', {
+    type: 'button', class: 'chip' + (on ? ' on' : ''),
+    title: tip || null,
+    'aria-label': hint ? `${code}, ${hint}` : (tip ? `${code}, ${tip}` : null),
+    onclick,
+  }, code, hint ? h('small', { class: 'style-hint' }, hint) : null);
 }
 function optNames(l) { return lineOptionNames(l); }
+function featureList(features) {
+  if (!features?.length) return null;
+  return h('ul', { class: 'feat-list' }, features.map((text) => h('li', {}, text)));
+}
 function lineFlags(l) {
   const flags = [];
   if ((l.addons || []).includes('flush_fin_trim')) flags.push(h('div', { class: 'note flush-fin-note', id: 'flush-fin-' + (l.id || 'line') }, FLUSH_FIN_NOTE));
   return flags;
 }
-export function compactWindowList(lines, { always = false, id = 'compact-windows' } = {}) {
+export function compactWindowList(lines, { always = false, id = 'compact-windows', estimate = null } = {}) {
   const root = h('div', { class: 'sh-compact' + (always ? ' always' : ''), id });
   for (const section of windowSections(lines)) {
     root.append(h('div', { class: 'sh-brand' }, section.brandName));
     for (const l of section.lines) {
-      const row = compactWindowLine(l);
+      const row = compactWindowLine(l, { estimate });
       root.append(h('div', { class: 'win-card' },
         drawingEl(l, 'win-drawing', { boxW: 132, boxH: 112 }),
         h('div', { class: 'win-copy' },
           h('div', { class: 'win-top' }, h('span', { class: 'win-title' }, row.title), h('b', { class: 'win-price' + (row.priceText ? ' pending-price' : '') }, row.priceText || fmt(row.price))),
-          h('div', { class: 'win-sub' }, row.detail))));
+          h('div', { class: 'win-sub' }, row.detail),
+          featureList(row.features))));
     }
   }
   return root;
@@ -295,6 +316,72 @@ function hubspotPicker(e, rerender) {
       h('button', { type: 'button', class: 'btn', id: 'hubspot-new-lead', onclick: () => confirmHubspot(e, { createNew: true, matches: hubUi.matches }, rerender) }, 'New lead')));
 }
 
+const pickUi = { forId: '', open: false, query: '', confirmId: '', loading: false };
+
+function leadPickList(e, rerender) {
+  const leads = filterPickerLeads(leadsForEstimate(), pickUi.query);
+  const box = h('div', { class: 'lead-pick', id: 'lead-pick' },
+    h('label', { class: 'field' }, h('span', { class: 'lbl' }, 'Search leads'),
+      h('input', {
+        type: 'text', id: 'lead-pick-search', value: pickUi.query, placeholder: 'Name, phone or city', autocomplete: 'off',
+        oninput: (ev) => { pickUi.query = ev.target.value; rerender(); },
+      })));
+  if (pickUi.loading) {
+    box.append(h('p', { class: 'fine', id: 'lead-pick-loading' }, 'Loading leads…'));
+    return box;
+  }
+  if (!leads.length) {
+    box.append(h('p', { class: 'fine', id: 'lead-pick-empty' }, pickUi.query ? 'No leads match.' : 'No open leads.'));
+    return box;
+  }
+  for (const lead of leads) {
+    const city = leadCity(lead.address);
+    box.append(h('button', {
+      type: 'button',
+      class: 'more-box',
+      id: 'lead-pick-' + lead.id,
+      onclick: () => chooseLead(e, lead, rerender),
+    }, h('b', {}, lead.name || 'Customer'), h('span', {}, [lead.phone, city].filter(Boolean).join(' · ') || 'No phone yet')));
+  }
+  return box;
+}
+
+function chooseLead(e, lead, rerender) {
+  const existing = estimates.list().find((item) => item.id !== e.id && (item.leadId === lead.id || (lead.estimate_id && item.remoteId === lead.estimate_id)));
+  if (existing) {
+    estimates.open(existing.id);
+    pickUi.open = false;
+    pickUi.confirmId = '';
+    toast('Opened the estimate already linked to this lead.');
+    location.hash = '#/estimate';
+    rerender();
+    return;
+  }
+  if (customerHasText(e) && pickUi.confirmId !== lead.id) {
+    pickUi.confirmId = lead.id;
+    rerender();
+    return;
+  }
+  fillFromLead(e, lead, rerender);
+}
+
+async function fillFromLead(e, lead, rerender) {
+  applyLeadFill(e, lead, { overwrite: true });
+  if (lead.owner_id) e.ownerId = lead.owner_id;
+  ensureRemote(e);
+  estimates.save(e);
+  pickUi.open = false;
+  pickUi.confirmId = '';
+  await flush();
+  if (!lead.owner_id) {
+    toast('Filled from the lead. Assign it before the stage can follow this estimate.');
+  } else if (e.remoteId) {
+    const linked = await linkLeadEstimate(lead.id, e.remoteId);
+    toast(linked.ok ? 'Filled from the lead.' : (linked.error || 'Filled here. Linking it needs a connection.'));
+  }
+  rerender();
+}
+
 export function render(root) {
   sendUi.confirm = '';
   const view = captureView();
@@ -309,6 +396,15 @@ export function render(root) {
   const wrap = h('div', { class: 'page est' });
   const save = () => { estimates.persist(); };
   const rerender = () => render(root);
+  if (!e.status || e.status === 'draft') {
+    let changed = false;
+    for (const l of e.lines) {
+      const before = l.unit;
+      reprice(l);
+      if (l.unit !== before) changed = true;
+    }
+    if (changed) save();
+  }
 
   syncCustomerName(e.customer);
   const signed = e.status === 'signed' || (e.contract?.signatures?.p1a && e.contract?.signatures?.p1b);
@@ -321,7 +417,33 @@ export function render(root) {
     save();
   };
   wrap.append(h('div', {}, h('h1', {}, 'Estimate'), h('div', { class: 'muted' }, `${e.number} · ${fdate(e.created)} · ${statusWord}`), signed ? h('div', { class: 'fine', id: 'agreement-signed' }, 'Agreement signed') : null));
+  if (pickUi.forId && pickUi.forId !== e.id) {
+    pickUi.open = false;
+    pickUi.query = '';
+    pickUi.confirmId = '';
+  }
+  const confirmLead = pickUi.confirmId ? leadsForEstimate().find((row) => row.id === pickUi.confirmId) : null;
   wrap.append(h('div', { class: 'card', id: 'customer-names' },
+    h('button', {
+      type: 'button', class: 'btn xl', id: 'pick-from-leads',
+      onclick: async () => {
+        pickUi.forId = e.id;
+        pickUi.open = !pickUi.open;
+        pickUi.confirmId = '';
+        if (!pickUi.open) { rerender(); return; }
+        pickUi.loading = true;
+        rerender();
+        await refreshLeads();
+        pickUi.loading = false;
+        if (pickUi.forId === e.id) rerender();
+      },
+    }, pickUi.open ? 'Close' : 'Pick from my leads'),
+    pickUi.open ? leadPickList(e, rerender) : null,
+    confirmLead ? h('div', { class: 'card', id: 'lead-fill-confirm' },
+      h('p', {}, 'Replace the customer info already on this estimate with ' + (confirmLead.name || 'this lead') + '?'),
+      h('div', { class: 'row gap wrap' },
+        h('button', { type: 'button', class: 'btn primary', id: 'lead-fill-replace', onclick: () => fillFromLead(e, confirmLead, rerender) }, 'Replace'),
+        h('button', { type: 'button', class: 'btn', id: 'lead-fill-cancel', onclick: () => { pickUi.confirmId = ''; rerender(); } }, 'Cancel'))) : null,
     h('div', { class: 'cols2' },
       h('label', { class: 'field' }, h('span', { class: 'lbl' }, 'First name'), h('input', { type: 'text', id: 'c-first', value: e.customer.first || '', autocomplete: 'off', oninput: (ev) => setPart('first', ev.target.value) })),
       h('label', { class: 'field' }, h('span', { class: 'lbl' }, 'Last name'), h('input', { type: 'text', id: 'c-last', value: e.customer.last || '', autocomplete: 'off', oninput: (ev) => setPart('last', ev.target.value) }))),
@@ -329,8 +451,8 @@ export function render(root) {
   wrap.append(h('div', { class: 'row wrap gap' },
     h('button', { class: 'btn', onclick: () => { estimates.startNew(); rerender(); } }, icon('plus'), 'New'),
     h('button', { class: 'btn', onclick: () => { if (!e.lines.length && !e.customer.name && !(e.overlays || []).length) return toast('Nothing to duplicate yet'); save(); estimates.duplicate(e.id); toast('Duplicated'); rerender(); } }, 'Duplicate'),
-    e.status === 'presented' ? h('button', { type: 'button', class: 'btn primary', id: 'btn-won', disabled: wonUi.busy ? true : null, onclick: () => { wonUi.confirm = true; rerender(); } }, 'Won') : null,
-    e.status === 'presented' ? h('button', { type: 'button', class: 'btn danger', id: 'btn-lost', disabled: lostUi.busy ? true : null, onclick: () => { lostUi.confirm = true; rerender(); } }, 'Lost') : null,
+    e.status === 'signed' ? h('button', { type: 'button', class: 'btn primary', id: 'btn-deposit', disabled: wonUi.busy ? true : null, onclick: () => { wonUi.confirm = true; rerender(); } }, 'Deposit paid') : null,
+    (e.status === 'presented' || e.status === 'signed') ? h('button', { type: 'button', class: 'btn danger', id: 'btn-lost', disabled: lostUi.busy ? true : null, onclick: () => { lostUi.confirm = true; rerender(); } }, 'No') : null,
     (e.status === 'won' || e.status === 'lost') && isAdmin() ? h('button', { type: 'button', class: 'btn', id: 'btn-reopen', onclick: () => reopenEstimate(e) }, 'Reopen') : null,
     canDelete(e, userId()) ? h('button', { type: 'button', class: 'btn danger', id: 'btn-delete', onclick: () => { deleteNotice = ''; deleteUi.forId = e.id; deleteUi.confirm = true; rerender(); } }, 'Delete') : null,
     h('a', { class: 'btn', id: 'btn-contract', href: '#/estimate/contract' }, 'Agreement'),
@@ -361,8 +483,8 @@ export function render(root) {
     const row = h('div', { class: 'lineitem' },
       h('div', { class: 'li-main' },
         drawingEl(l, 'line-drawing', { boxW: 168, boxH: 142 }),
-        h('div', { class: 'li-text' }, h('b', {}, l.label), h('div', { class: 'muted' }, `${lineDesc(l)} · ${l.w}" × ${l.h}"`), optNames(l).length ? h('div', { class: 'fine' }, optNames(l).join(' · ')) : null,
-          h('div', { class: 'fine', id: 'li-install-' + l.id }, `Install: ${installLabel(l.install, l)}${/slider install/.test(installLabel(l.install, l)) ? ` · ${fmt(installUnit(l.install, l))}` : ''}`),
+        h('div', { class: 'li-text' }, h('b', {}, l.label), h('div', { class: 'muted' }, `${lineDesc(l, 'code')} · ${l.w}" × ${l.h}"`), optNames(l).length ? h('div', { class: 'fine' }, optNames(l).join(' · ')) : null,
+          h('div', { class: 'fine', id: 'li-install-' + l.id }, `Install: ${installLabel(l.install, l)}`),
           needsFrameWarning(l) ? h('div', { class: 'warn frame-warn', id: 'frame-warn-' + l.id }, FRAME_TYPE_WARNING) : null,
           l.sizeError ? h('div', { class: 'warn size-err', id: 'size-err-' + l.id }, l.sizeError) : null,
           addonNames(l.install, l).length ? h('div', { class: 'fine' }, `Add-ons: ${addonNames(l.install, l).join(', ')}`) : null,
@@ -378,13 +500,13 @@ export function render(root) {
       const seriesDef = brandById(l.brand)?.series?.find((s) => s.id === l.series);
       row.append(h('div', { class: 'edit' },
         seriesDef && !isPrlLine(l) && h('b', {}, 'Window type'),
-        seriesDef && !isPrlLine(l) && h('div', { class: 'chips' }, [...seriesDef.types, 'custom_supplier'].map((t) => h('button', { type: 'button', class: 'chip' + (t === l.type ? ' on' : ''), onclick: () => {
+        seriesDef && !isPrlLine(l) && h('div', { class: 'chips' }, [...seriesDef.types, 'custom_supplier'].map((t) => typeChip(t, t === l.type, () => {
           l.type = t;
           const nextColors = seriesColorIds(l.brand, l.series, t);
           if (nextColors.length && !nextColors.includes(l.color)) l.color = nextColors[0];
           if (isIntegralType(l)) l.unitsPerLine = 1;
           upd(true);
-        } }, typeName(t)))),
+        }))),
         h('div', { class: 'room-size' },
           h('label', { class: 'field room-label' }, h('span', { class: 'lbl' }, 'Room / label'), h('input', {
             type: 'text', id: 'room-' + l.id, value: l.label || '', autocomplete: 'off', autocorrect: 'off', autocapitalize: 'off', spellcheck: 'false',
@@ -430,7 +552,7 @@ export function render(root) {
     h('a', { class: 'btn', href: '#/doors' }, '+ Add prehung door')));
   wrap.append(lines);
 
-  const stDef = data.install.stuccoRepair || { name: 'Stucco repair & paint', price: 650 };
+  const stDef = data.install.stuccoRepair || { name: 'Stucco repair', price: 650 };
   const stNow = stuccoState(e);
   function syncStuccoQty() {
     if (!e.stuccoRepair.on || e.stuccoRepair.qty != null) return;
@@ -452,6 +574,8 @@ export function render(root) {
       ? 'Quantity starts at the window count and follows it until you change it. Promo codes do not apply.'
       : 'Optional. Promo codes do not apply to stucco repair.'));
   wrap.append(stuccoCard);
+  const wallEdit = wallModEditor(e, save, rerender, refreshTotals);
+  if (wallEdit) wrap.append(wallEdit);
 
   // job extras
   const ex = h('div', { class: 'card' }, h('h3', {}, 'Additional items'));
@@ -474,6 +598,7 @@ export function render(root) {
   }
   function removePromo() { e.promoCode = ''; promoUi.draft = ''; promoUi.dirty = false; promoUi.error = ''; save(); rerender(); }
   const applied = findPromo(e.promoCode);
+  const floorOn = marginProfile().enforced;
   const promoNote = totals(e).promo?.note;
   const promoError = promoUi.error || (e.promoCode && !applied ? 'That code is not valid.' : '');
   wrap.append(h('div', { class: 'card' }, h('h3', {}, 'Promo code'),
@@ -485,7 +610,9 @@ export function render(root) {
     promoError && h('p', { class: 'warn', id: 'promo-error' }, promoError),
     applied && h('div', { class: 'row between wrap gap', id: 'promo-applied' }, h('span', {}, `${applied.code} · ${applied.label}`), h('button', { type: 'button', class: 'btn sm', id: 'promo-remove', onclick: removePromo }, 'Remove')),
     applied && promoNote && h('p', { class: 'fine', id: 'promo-note' }, promoNote),
-    h('p', { class: 'fine' }, 'Applies to the window price, including glass. Does not apply to installation, add-ons, stucco repair, shipping, or a custom unit entered at the supplier price. The additional discount below is applied after this code. Sales tax is 9.1% of the materials after both.')));
+    h('p', { class: 'fine' }, floorOn
+      ? 'Applies to the window price, including glass. It stops at the lowest price for this quote. It does not apply to installation, add-ons, stucco repair, shipping, or a custom unit entered at the supplier price.'
+      : 'Applies to the window price, including glass. Does not apply to installation, add-ons, stucco repair, shipping, or a custom unit entered at the supplier price. The additional discount below is applied after this code. Sales tax is 9.1% of the materials after both.')));
 
   function showPercentError(message) {
     pctUi.error = message;
@@ -498,7 +625,7 @@ export function render(root) {
   }
   wrap.append(h('div', { class: 'card', id: 'percent-discount-card' },
     h('h3', {}, 'Additional discount'),
-    h('label', { class: 'field' }, h('span', { class: 'lbl' }, 'Percent off materials (0–10%)'),
+    h('label', { class: 'field' }, h('span', { class: 'lbl' }, floorOn ? 'Percent off materials' : 'Percent off materials (0–10%)'),
       h('input', { type: 'text', inputmode: 'decimal', id: 'percent-discount', placeholder: '0', autocomplete: 'off',
         value: pctUi.dirty ? pctUi.draft : (e.percentDiscount ? String(e.percentDiscount) : ''),
         oninput: (ev) => {
@@ -513,7 +640,9 @@ export function render(root) {
           refreshTotals();
         } })),
     pctUi.error && h('p', { class: 'warn', id: 'percent-discount-error' }, pctUi.error),
-    h('p', { class: 'fine' }, 'Taken off windows and doors after the promo code. 0–10% only. Amounts over 10% are not applied. Labor and the $150 shipping charge are not discounted.')));
+    h('p', { class: 'fine' }, floorOn
+      ? 'Taken off windows and doors after the promo code. It stops at the lowest price for this quote. Labor and the $150 shipping charge are not discounted.'
+      : 'Taken off windows and doors after the promo code. 0–10% only. Amounts over 10% are not applied. Labor and the $150 shipping charge are not discounted.')));
 
   // totals
   const tot = h('div', { class: 'card totals', id: 'totals' });
@@ -522,7 +651,7 @@ export function render(root) {
     const idFor = { windows: 't-win', discount: 't-discount', percentDiscount: 't-pdisc', install: 't-inst', shipping: 't-ship', extras: 't-extras', tax: 't-tax' };
     const pay = contractPay(t.total, payPct());
     const materialLabel = e.lines.some(isPrehungLine) ? 'Windows & doors' : 'Windows';
-    tot.replaceChildren(...summaryLines(t).flatMap((row) => [h('div', { class: 'line' + (row.discount ? ' discount' : '') }, h('span', { id: row.id === 'discount' ? 't-discount-lbl' : null }, row.id === 'windows' ? `${materialLabel} (${t.count})` : row.label), h('b', { id: idFor[row.id] }, rowAmountText(row))), row.note ? h('p', { class: 'fine', id: 'install-tbd-note' }, row.note) : null].filter(Boolean)),
+    tot.replaceChildren(...summaryLines(t).flatMap((row) => [h('div', { class: 'line' + (row.discount ? ' discount' : '') }, h('span', { id: row.id === 'discount' ? 't-discount-lbl' : null }, row.id === 'windows' ? `${materialLabel} (${t.count})` : row.label), h('b', { id: idFor[row.id] }, rowAmountText(row))), row.note ? h('p', { class: row.noteId ? 'note' : 'fine', id: row.noteId || 'install-tbd-note' }, row.note) : null].filter(Boolean)),
       h('div', { class: 'line big2' }, h('span', {}, 'Total'), h('b', { id: 't-total' }, fmt(t.total))),
       h('div', { class: 'line' }, h('span', {}, `Deposit (${payPct()}%)`), h('b', { id: 't-deposit' }, fmt(pay.deposit))),
       h('div', { class: 'line' }, h('span', {}, `Final (${100 - payPct()}%)`), h('b', { id: 't-final' }, fmt(pay.balance))));
@@ -533,7 +662,7 @@ export function render(root) {
   wrap.append(overlayCard(e, save, rerender));
   wrap.append(h('div', { class: 'card' }, h('label', { class: 'field' }, h('span', { class: 'lbl' }, 'Notes (shown on estimate)'), h('textarea', { rows: 3, id: 'e-notes', oninput: (ev) => { e.notes = ev.target.value; save(); } }, e.notes)),
     h('label', { class: 'field' }, h('span', { class: 'lbl' }, 'Estimate valid for (days)'), h('input', { type: 'text', inputmode: 'numeric', value: e.validDays, oninput: (ev) => { e.validDays = parseInt(ev.target.value) || 30; save(); } }))));
-  if (lostUi.confirm && e.status === 'presented') {
+  if (lostUi.confirm && (e.status === 'presented' || e.status === 'signed')) {
     wrap.append(lostConfirm({
       customer: e.customer?.name,
       total: totals(e).total,
@@ -542,7 +671,7 @@ export function render(root) {
       onConfirm: () => confirmLost(e, rerender),
     }));
   }
-  if (wonUi.confirm && e.status === 'presented') {
+  if (wonUi.confirm && e.status === 'signed') {
     wrap.append(wonConfirm({
       customer: e.customer?.name,
       total: totals(e).total,
@@ -591,6 +720,55 @@ function overlaySheet(e) {
 function licenseLines(c) {
   return String(c?.license || '').split('\n').map((s) => s.trim()).filter(Boolean);
 }
+export function wallModView(rows) {
+  const list = (rows || []).filter((row) => Number(row.amount) > 0);
+  if (!list.length) return null;
+  return h('div', { id: 'wall-mod-lines' }, h('h3', {}, 'Wall modification'), ...list.map((row) => h('div', { class: 'card', id: 'wall-line-' + row.id },
+    h('div', { class: 'win-top' }, h('b', { class: 'win-title' }, row.title), h('b', { class: 'win-price' }, fmt(row.amount))),
+    h('p', { class: 'win-sub', id: 'wall-desc-' + row.id }, row.description))));
+}
+
+function wallModEditor(e, save, rerender, refreshTotals) {
+  e.wallMods ||= [];
+  if (!e.wallMods.length) return null;
+  const rate = wallModRate(data.install);
+  const card = h('div', { class: 'card', id: 'wall-mod-edit' }, h('h3', {}, 'Wall modification'));
+  e.wallMods.forEach((row, i) => {
+    const structural = row.kind === WALL_STRUCTURAL;
+    card.append(h('div', { class: 'card', id: 'wall-edit-' + row.id },
+      h('div', { class: 'row between gap wrap' },
+        h('b', {}, row.title),
+        h('button', { type: 'button', class: 'btn sm danger', id: 'wall-remove-' + row.id, onclick: () => { e.wallMods.splice(i, 1); save(); rerender(); } }, 'Remove')),
+      structural
+        ? h('label', { class: 'field' }, h('span', { class: 'lbl' }, 'Linear feet'), h('input', {
+          type: 'text', inputmode: 'decimal', id: 'wall-feet-' + row.id, value: row.feet ?? '', autocomplete: 'off',
+          oninput: (ev) => { row.feet = ev.target.value.replace(/[^0-9.]/g, ''); save(); },
+          onblur: (ev) => {
+            row.feet = snapHalfFoot(ev.target.value);
+            refreshWallMod(row, rate);
+            save();
+            rerender();
+          },
+        }))
+        : h('label', { class: 'field' }, h('span', { class: 'lbl' }, 'Price'), h('input', {
+          type: 'text', inputmode: 'decimal', id: 'wall-price-' + row.id, value: row.amount ?? '', autocomplete: 'off',
+          oninput: (ev) => {
+            row.amount = wallModAmount('nonstructural', 0, ev.target.value.replace(/[^0-9.]/g, ''), rate);
+            const copy = wallModText('nonstructural', 0);
+            row.title = copy.title;
+            save();
+            refreshTotals();
+          },
+        })),
+      h('label', { class: 'field' }, h('span', { class: 'lbl' }, 'Description'), h('textarea', {
+        id: 'wall-note-' + row.id, rows: '6',
+        oninput: (ev) => { row.description = ev.target.value; save(); },
+      }, row.description)),
+      h('p', { class: 'fine' }, fmt(row.amount))));
+  });
+  return card;
+}
+
 function estimateSheet(e) {
   const t = totals(e); const c = settings.company;
   const valid = new Date(e.created + (e.validDays || 30) * 86400000);
@@ -604,13 +782,13 @@ function estimateSheet(e) {
   const tb = h('tbody'); e.lines.forEach((l) => {
     const door = isPrehungLine(l);
     const detail = door ? prehungSummary(data.prehung, l).detail : '';
-    tb.append(h('tr', {}, h('td', {}, h('b', {}, l.label)), h('td', {}, drawingEl(l, 'sheet-drawing', { boxW: 150, boxH: 128 }), lineDesc(l), door && detail ? h('div', { class: 'fine' }, detail) : null, !door && optNames(l).length ? h('div', { class: 'fine' }, optNames(l).join(', ')) : null, l.pricePending ? h('div', { class: 'fine' }, PRICE_PENDING_LABEL + ' — not a OneLink price') : null, l.sizeError ? h('div', { class: 'warn' }, l.sizeError) : null, ...lineFlags(l)), h('td', {}, door ? prehungSizeText(data.prehung, l) : (isAx650Line(l) ? ax650Description(data.ax650, l).size : `${l.w}" × ${l.h}"`)), h('td', { class: 'r' }, l.qty), h('td', { class: 'r' }, l.quoteRequired ? PRL_QUOTE_LABEL : (l.unavailable ? 'Not available' : (l.pricePending ? PRICE_PENDING_LABEL : (l.unpriced ? 'Not priced' : fmt(l.unit))))), h('td', { class: 'r' }, linePriceText(l))));
+    tb.append(h('tr', {}, h('td', {}, h('b', {}, l.label)), h('td', {}, drawingEl(l, 'sheet-drawing', { boxW: 150, boxH: 128 }), lineDesc(l), door && detail ? h('div', { class: 'fine' }, detail) : null, !door && optNames(l).length ? h('div', { class: 'fine' }, optNames(l).join(', ')) : null, lineIncludesStuccoRepair(e, l) ? h('div', { class: 'fine', id: 'stucco-note-' + (l.id || 'line') }, 'Includes stucco repair') : null, featureList(lineFeatures(l)), l.pricePending ? h('div', { class: 'fine' }, PRICE_PENDING_LABEL + ' — not a OneLink price') : null, l.sizeError ? h('div', { class: 'warn' }, l.sizeError) : null, ...lineFlags(l)), h('td', {}, door ? prehungSizeText(data.prehung, l) : (isAx650Line(l) ? ax650Description(data.ax650, l).size : `${l.w}" × ${l.h}"`)), h('td', { class: 'r' }, l.qty), h('td', { class: 'r' }, l.quoteRequired ? PRL_QUOTE_LABEL : (l.unavailable ? 'Not available' : (l.pricePending ? PRICE_PENDING_LABEL : (l.unpriced ? 'Not priced' : fmt(l.unit))))), h('td', { class: 'r' }, linePriceText(l))));
   });
   tb.append(h('tr', { class: 'sub' }, h('td', { colspan: 5, class: 'r' }, 'Windows subtotal'), h('td', { class: 'r' }, fmt(t.windows))));
   if (t.promo?.windowAmount) tb.append(h('tr', { class: 'sub discount', id: 'sh-discount' }, h('td', { colspan: 5, class: 'r' }, t.discountLabel), h('td', { class: 'r' }, fmt(-t.promo.windowAmount))));
   if (t.percentDiscountAmount) tb.append(h('tr', { class: 'sub discount', id: 'sh-percent-discount-row' }, h('td', { colspan: 5, class: 'r' }, t.percentDiscountLabel), h('td', { class: 'r' }, fmt(-t.percentDiscountAmount))));
   tw.append(tb);
-  const compact = compactWindowList(e.lines, { id: 'sh-compact' });
+  const compact = compactWindowList(e.lines, { id: 'sh-compact', estimate: e });
   const foot = h('div', { class: 'win-foot' });
   const footLine = (label, amount, extra = {}) => h('div', { class: 'win-top' + (extra.discount ? ' discount' : ''), id: extra.id || null }, h('span', {}, label), h('b', {}, fmt(amount)));
   foot.append(footLine('Windows subtotal', t.windows, { id: 'sh-compact-windows' }));
@@ -618,6 +796,8 @@ function estimateSheet(e) {
   if (t.percentDiscountAmount) foot.append(footLine(t.percentDiscountLabel, -t.percentDiscountAmount, { discount: true, id: 'sh-compact-percent' }));
   compact.append(foot);
   sheet.append(h('h3', {}, e.lines.some(isPrehungLine) ? 'Windows & doors' : 'Windows (materials, including glass)'), tw, compact);
+  const wallView = wallModView(e.wallMods);
+  if (wallView) sheet.append(wallView);
   if (e.lines.some((l) => l.pricePending)) sheet.append(h('p', { class: 'warn', id: 'sh-price-pending' }, 'Price pending is a placeholder. It is not a OneLink price and it is not included in the total.'));
   if (e.extras.length) {
     const tx = h('table', { class: 'sh-table' }); e.extras.forEach((x) => { if (droppedExtra(x) || !(Number(x.amount) > 0)) return; tx.append(h('tr', {}, h('td', {}, x.label), h('td', { class: 'r' }, fmt(Number(x.amount) || 0)))); });
@@ -628,7 +808,7 @@ function estimateSheet(e) {
   const pct = Number(data.agreement?.depositPct) || 60;
   const pay = contractPay(t.total, pct);
   sheet.append(h('div', { class: 'sh-totals' },
-    ...summaryLines(t, { includeMaterials: false }).flatMap((row) => [h('div', { class: 'line' + (row.discount ? ' discount' : ''), id: shId[row.id] }, h('span', {}, row.label), h('b', {}, rowAmountText(row))), row.note ? h('p', { class: 'fine', id: 'sh-labor-note' }, row.note) : null].filter(Boolean)),
+    ...summaryLines(t, { includeMaterials: false }).flatMap((row) => [h('div', { class: 'line' + (row.discount ? ' discount' : ''), id: shId[row.id] }, h('span', {}, row.label), h('b', {}, rowAmountText(row))), row.note ? h('p', { class: row.noteId ? 'note' : 'fine', id: row.noteId || 'sh-labor-note' }, row.note) : null].filter(Boolean)),
     h('div', { class: 'line big2' }, h('span', {}, 'TOTAL'), h('b', { id: 'sh-total' }, fmt(t.total))),
     h('div', { class: 'line' }, h('span', {}, `Deposit (${pct}%)`), h('b', { id: 'sh-deposit' }, fmt(pay.deposit))),
     h('div', { class: 'line' }, h('span', {}, `Final (${100 - pct}%)`), h('b', { id: 'sh-final' }, fmt(pay.balance)))));
@@ -734,12 +914,12 @@ export function renderList(root, sub) {
         h('button', { class: 'btn primary', onclick: () => { estimates.open(x.id); location.hash = '#/estimate'; } }, 'Open'),
         digits ? h('a', { class: 'btn', href: 'tel:' + digits }, 'Call') : null,
         h('button', { class: 'btn sm', onclick: () => { estimates.duplicate(x.id); location.hash = '#/estimate'; } }, 'Duplicate'),
-        x.status === 'presented' && mine ? h('button', { type: 'button', class: 'btn sm primary', id: 'btn-won-' + x.id, onclick: () => { wonUi.forId = x.id; wonUi.confirm = true; renderList(root); } }, 'Won') : null,
-        x.status === 'presented' && mine ? h('button', { type: 'button', class: 'btn sm danger', id: 'btn-lost-' + x.id, onclick: () => { lostUi.forId = x.id; lostUi.confirm = true; renderList(root); } }, 'Lost') : null,
+        x.status === 'signed' && mine ? h('button', { type: 'button', class: 'btn sm primary', id: 'btn-deposit-' + x.id, onclick: () => { wonUi.forId = x.id; wonUi.confirm = true; renderList(root); } }, 'Deposit paid') : null,
+        (x.status === 'presented' || x.status === 'signed') && mine ? h('button', { type: 'button', class: 'btn sm danger', id: 'btn-lost-' + x.id, onclick: () => { lostUi.forId = x.id; lostUi.confirm = true; renderList(root); } }, 'No') : null,
         canDelete(x, uid) ? h('button', { type: 'button', class: 'btn sm danger', id: 'btn-delete-' + x.id, onclick: () => { deleteNotice = ''; deleteUi.forId = x.id; deleteUi.confirm = true; renderList(root); } }, 'Delete') : null)));
   });
   if (lostUi.confirm) {
-    const target = all.find((x) => x.id === lostUi.forId && x.status === 'presented');
+    const target = all.find((x) => x.id === lostUi.forId && (x.status === 'presented' || x.status === 'signed'));
     if (target) {
       wrap.append(lostConfirm({
         customer: target.customer?.name,
@@ -751,7 +931,7 @@ export function renderList(root, sub) {
     }
   }
   if (wonUi.confirm) {
-    const target = all.find((x) => x.id === wonUi.forId && x.status === 'presented');
+    const target = all.find((x) => x.id === wonUi.forId && x.status === 'signed');
     if (target) {
       wrap.append(wonConfirm({
         customer: target.customer?.name,

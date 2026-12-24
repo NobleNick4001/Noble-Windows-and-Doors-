@@ -1,4 +1,5 @@
 import { h, fmt, data, settings, estimates, toast, uid, priceWindow, installUnit, captureView, restoreView, compactWindowLine } from '../core.js';
+import { WALL_NONSTRUCTURAL, WALL_STRUCTURAL, formatLf, makeWallMod, snapHalfFoot, wallModAmount, wallModRate } from '../wall-mod.js';
 import { prlQuote, prlLimits, prlQuoteMessage, PRL_QUOTE_LABEL } from '../prl.js';
 import { drawingEl } from '../drawings.js';
 import { icon } from '../icons.js';
@@ -16,11 +17,14 @@ function cleanPrlChoices(p) {
   const panels = Number(p.panels);
   // 6+ panels, other finishes, pocket, corners, bifold screens, thermal
   // bifolds, and Energy Advantage on a bifold have no price. See held-configs.js.
+  // The narrow interlock and the 1 in. narrow stile are priced on a multi-slide.
   return {
     product: bifold ? 'bifold' : 'multislide',
     panels: panels === 4 || panels === 5 ? panels : 3,
     thermal: !bifold && !!p.thermal,
     nailOn: !bifold && !!p.nailOn,
+    narrowInterlock: !bifold && !!p.narrowInterlock,
+    narrowStile: !bifold && !!p.narrowStile,
     glass: !bifold && p.glass === 'ea' ? 'ea' : 'sb70',
     rolling: bifold && p.rolling === 'bottom' ? 'bottom' : 'top',
     finish: 'bronze',
@@ -52,6 +56,8 @@ export function prlLineFrom(calc) {
     addons: [],
     thermal: !bifold && s.thermal,
     nailOn: !bifold && s.nailOn,
+    narrowInterlock: !bifold && s.narrowInterlock,
+    narrowStile: !bifold && s.narrowStile,
     glass: s.glass,
     rolling: bifold ? s.rolling : 'bottom',
     finish: s.finish,
@@ -69,6 +75,8 @@ function choicesFromLine(line) {
     panels: line?.panels,
     thermal: line?.thermal,
     nailOn: line?.nailOn,
+    narrowInterlock: line?.narrowInterlock,
+    narrowStile: line?.narrowStile,
     glass: line?.glass,
     rolling: line?.rolling,
   });
@@ -82,6 +90,8 @@ function applyChoices(target, s) {
   target.color = 'bronze-anodized';
   target.thermal = !bifold && s.thermal;
   target.nailOn = !bifold && s.nailOn;
+  target.narrowInterlock = !bifold && s.narrowInterlock;
+  target.narrowStile = !bifold && s.narrowStile;
   target.glass = s.glass;
   target.rolling = bifold ? s.rolling : 'bottom';
   target.finish = s.finish;
@@ -111,7 +121,7 @@ export function prlOptionEditor(state, onPick, idp = 'prl-') {
       box(idp + 'product-bifold', 'Bifold', bifold, false, () => set({ product: 'bifold' }))),
     h('div', { class: 'lbl' }, 'Panels'),
     h('div', { class: 'labor-boxes', id: idp + 'panels' }, panels),
-    h('p', { class: 'fine' }, 'Bronze anodized, straight run. Other finishes, pockets, and corners are not priced yet.'));
+    h('p', { class: 'fine' }, 'Bronze anodized, straight run. Width minimum is 24 in per panel. Other finishes, pockets, and corners are not priced yet.'));
   if (bifold) {
     root.append(
       h('div', { class: 'lbl' }, 'Bifold'),
@@ -127,7 +137,9 @@ export function prlOptionEditor(state, onPick, idp = 'prl-') {
       h('div', { class: 'labor-boxes', id: idp + 'thermal' },
         box(idp + 'thermal-off', 'Standard', !state.thermal, false, () => set({ thermal: false })),
         box(idp + 'thermal-on', 'Max Thermal', state.thermal, false, () => set({ thermal: true })),
-        box(idp + 'nailon', 'Nail-on screen', state.nailOn, false, () => set({ nailOn: !state.nailOn }))),
+        box(idp + 'nailon', 'Nail-on screen', state.nailOn, false, () => set({ nailOn: !state.nailOn })),
+        box(idp + 'interlock', 'Narrow interlock', state.narrowInterlock, false, () => set({ narrowInterlock: !state.narrowInterlock })),
+        box(idp + 'stile', 'Narrow stile', state.narrowStile, false, () => set({ narrowStile: !state.narrowStile }))),
       h('div', { class: 'lbl' }, 'Glass'),
       h('div', { class: 'labor-boxes', id: idp + 'glass' },
         box(idp + 'glass-sb70', 'Solarban 70', state.glass !== 'ea', false, () => set({ glass: 'sb70' })),
@@ -143,10 +155,61 @@ export function prlLineEditor(line, onChange, idp = 'prl-') {
     h('p', { class: 'fine', id: idp + 'limits' }, prlLimits(data.prl, line)?.text || ''));
 }
 
+function wallModSection(calc, persist) {
+  const mod = calc.wallMod;
+  const structural = mod.kind !== WALL_NONSTRUCTURAL;
+  const rate = wallModRate(data.install);
+  const feet = snapHalfFoot(mod.feet);
+  const amount = wallModAmount(structural ? WALL_STRUCTURAL : WALL_NONSTRUCTURAL, feet, mod.price, rate);
+  const pick = (kind) => {
+    mod.kind = kind;
+    persist();
+    const root = document.getElementById('wall-mod');
+    if (root) root.replaceWith(wallModSection(calc, persist));
+  };
+  return h('div', { class: 'card', id: 'wall-mod' },
+    h('h3', {}, 'Wall modification'),
+    h('div', { class: 'labor-boxes', id: 'wall-mod-kind' },
+      h('button', {
+        type: 'button', class: 'labor-box' + (structural ? ' on' : ''), id: 'wall-mod-structural',
+        onclick: () => pick(WALL_STRUCTURAL),
+      }, 'Structural'),
+      h('button', {
+        type: 'button', class: 'labor-box' + (structural ? '' : ' on'), id: 'wall-mod-nonstructural',
+        onclick: () => pick(WALL_NONSTRUCTURAL),
+      }, 'Non-structural')),
+    structural
+      ? h('label', { class: 'field' }, h('span', { class: 'lbl' }, 'Linear feet'), h('input', {
+        type: 'text', inputmode: 'decimal', id: 'wall-mod-feet', value: mod.feet ?? '', placeholder: '0',
+        autocomplete: 'off',
+        oninput: (ev) => {
+          mod.feet = ev.target.value.replace(/[^0-9.]/g, '');
+          persist();
+          const total = document.getElementById('wall-mod-total');
+          const lf = snapHalfFoot(mod.feet);
+          if (total) total.textContent = lf > 0 ? `${formatLf(lf)} ln ft · ${fmt(wallModAmount(WALL_STRUCTURAL, lf, 0, rate))}` : '';
+        },
+      }))
+      : h('label', { class: 'field' }, h('span', { class: 'lbl' }, 'Price'), h('input', {
+        type: 'text', inputmode: 'decimal', id: 'wall-mod-price', value: mod.price ?? '', placeholder: '0',
+        autocomplete: 'off',
+        oninput: (ev) => {
+          mod.price = ev.target.value.replace(/[^0-9.]/g, '');
+          persist();
+          const total = document.getElementById('wall-mod-total');
+          const n = wallModAmount(WALL_NONSTRUCTURAL, 0, mod.price, rate);
+          if (total) total.textContent = n > 0 ? fmt(n) : '';
+        },
+      })),
+    h('p', { class: 'fine', id: 'wall-mod-total' }, amount > 0 ? (structural ? `${formatLf(feet)} ln ft · ${fmt(amount)}` : fmt(amount)) : 'Added as its own line. Not part of the door installation.'),
+    h('p', { class: 'fine' }, structural ? `$${rate} per linear foot. Half-foot steps.` : 'Type the price for this opening.'));
+}
+
 export function renderPrl(root, { calc, persist, rerender }) {
   const view = captureView();
   calc.prl = prlChoices(calc);
   if (!calc.install) calc.install = { type: 'prl', surcharges: [] };
+  calc.wallMod ||= { kind: WALL_STRUCTURAL, feet: '', price: '' };
   const wrap = h('div', { class: 'page calc calc-milgard' });
   wrap.append(h('h1', {}, 'Price Calculator'));
   wrap.append(brandTabs({ active: 'prl', onBrand: (id) => { calc.brand = id; persist(); rerender(); } }));
@@ -190,6 +253,7 @@ export function renderPrl(root, { calc, persist, rerender }) {
     type: 'text', inputmode: 'numeric', pattern: '[0-9]*', id: 'in-q', value: calc.qty || 1,
     oninput: (e) => { calc.qty = e.target.value.replace(/[^0-9]/g, ''); persist(); update(); },
   })));
+  left.append(wallModSection(calc, persist));
   left.append(h('h3', {}, 'Installation'));
   left.append(h('div', { class: 'labor-boxes' }, installEl));
 
@@ -275,7 +339,8 @@ export function renderPrl(root, { calc, persist, rerender }) {
       brand: 'prl', series: line.series, type: line.type, panels: line.panels, color: line.color,
       w: line.w, h: line.h, qty: line.qty, unitsPerLine: 1,
       options: [], addons: [],
-      thermal: line.thermal, nailOn: line.nailOn, glass: line.glass, rolling: line.rolling,
+      thermal: line.thermal, nailOn: line.nailOn, narrowInterlock: line.narrowInterlock, narrowStile: line.narrowStile,
+      glass: line.glass, rolling: line.rolling,
       finish: line.finish, layout: line.layout, screen: line.screen, bifoldThermal: line.bifoldThermal,
       supplierPrice: null, customDescription: '',
       unitBase: p.unit, optionsEach: 0, unit: p.unit, rate: null, rateSet: settings.rateSet,
@@ -283,6 +348,11 @@ export function renderPrl(root, { calc, persist, rerender }) {
       unavailable: false, quoteRequired: false, unpriced: false,
       install: line.install, installUnit: installUnit(line.install, line),
     });
+    const mod = makeWallMod({ ...calc.wallMod, rate: wallModRate(data.install), id: uid() });
+    if (mod) {
+      e.wallMods ||= [];
+      e.wallMods.push(mod);
+    }
     estimates.persist();
     calc.w = '';
     calc.h = '';

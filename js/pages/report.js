@@ -17,7 +17,7 @@ export function reportPage(report, { onPrev, onNext } = {}) {
     h('div', { class: 'row gap wrap' },
       h('button', { type: 'button', class: 'btn', id: 'report-prev', onclick: onPrev }, 'Previous week'),
       h('button', { type: 'button', class: 'btn', id: 'report-next', onclick: onNext }, 'Next week'))));
-  page.append(h('p', { class: 'fine' }, 'Close rate is signed divided by signed plus lost. Invalid leads are not in that rate. Overdue follow-ups were still open past their due time at the end of Sunday. Pipeline is the estimate total of presented jobs that were still open.'));
+  page.append(h('p', { class: 'fine', id: 'report-close-rule' }, 'Close rate is deposits paid divided by deposits paid plus no. A signed agreement without a deposit stays out of that rate. Invalid leads are not in it either. Pipeline is jobs still waiting on a deposit or a no.'));
   page.append(h('div', { class: 'metric', id: 'report-invalid-count' },
     h('span', {}, 'Invalid'),
     h('b', {}, String(report.invalidCount || 0))));
@@ -27,8 +27,8 @@ export function reportPage(report, { onPrev, onNext } = {}) {
       h('h3', {}, rep.name),
       h('div', { class: 'metric-grid' },
         metric('Close rate', formatCloseRate(rep.closeRate)),
-        metric('Signed', String(rep.signed)),
-        metric('Lost', String(rep.lost)),
+        metric('Deposits paid', String(rep.deposits ?? rep.signed)),
+        metric('No', String(rep.lost)),
         metric('Appointments set', String(rep.appointmentsSet)),
         metric('Appointments held', String(rep.appointmentsHeld)),
         metric('Follow-ups due', String(rep.followUpsDue)),

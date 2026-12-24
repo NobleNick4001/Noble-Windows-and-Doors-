@@ -35,6 +35,77 @@ export function followUpDue(from = new Date(), days = 2) {
   return new Date(Date.UTC(due.getUTCFullYear(), due.getUTCMonth(), due.getUTCDate() + 1, 0, 0, 0)).toISOString();
 }
 
+// The first call is the next business day after the estimate is shown.
+// Each later call is 3 business days after the one before it, until the
+// deposit is paid or the job is a no.
+export const FIRST_FOLLOW_UP_DAYS = 1;
+export const REPEAT_FOLLOW_UP_DAYS = 3;
+
+export function firstFollowUpDue(from = new Date()) {
+  return followUpDue(from, FIRST_FOLLOW_UP_DAYS);
+}
+
+export function repeatFollowUpDue(from = new Date()) {
+  return followUpDue(from, REPEAT_FOLLOW_UP_DAYS);
+}
+
+export function followUpChain(from, steps = 3) {
+  const count = Math.max(1, Number(steps) || 1);
+  const dates = [firstFollowUpDue(from)];
+  for (let i = 1; i < count; i += 1) dates.push(repeatFollowUpDue(new Date(dates[i - 1])));
+  return dates;
+}
+
+export function followUpsContinue(estimate) {
+  if (!estimate || estimate.deleted_at) return false;
+  if (estimate.status === 'won' || estimate.won_at || estimate.deposit_paid_at) return false;
+  if (estimate.status === 'lost' || estimate.lost_at) return false;
+  return true;
+}
+
+export function nextFollowUpAfterDone(estimate, completedAt = new Date()) {
+  if (!followUpsContinue(estimate)) return { schedule: false, due: null };
+  return { schedule: true, due: repeatFollowUpDue(completedAt) };
+}
+
+export const LOG_FOLLOW_UP_TYPES = Object.freeze(['Call', 'Text', 'Email', 'Voicemail', 'In person']);
+export const LOG_FOLLOW_UP_OUTCOMES = Object.freeze(['Still deciding', 'Deposit paid', 'Said no']);
+
+const PHOENIX_MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+// Calendar day in Phoenix. Do not read the UTC date off an ISO string:
+// 6:52 PM Phoenix is already the next day in UTC.
+export function phoenixDayLabel(at = new Date()) {
+  const p = phoenixParts(at);
+  return `${PHOENIX_MONTHS[p.month]} ${p.day}`;
+}
+
+export function loggedFollowUpNote({ type, note, at = new Date() }) {
+  const when = phoenixDayLabel(at);
+  const clean = String(note || '').replace(/\s+/g, ' ').trim();
+  const head = `Last time: ${type}, ${when}`;
+  return clean ? `${head}: ${clean}` : head;
+}
+
+// Still deciding closes the open follow-up (or records one done when none
+// was due) and schedules the next call 3 business days out. Deposit paid
+// and Said no close the open follow-up and do not schedule another.
+export function logFollowUpPlan({ outcome, hasOpen, estimate, at = new Date() }) {
+  const deciding = outcome === 'Still deciding';
+  const closed = outcome === 'Deposit paid' || outcome === 'Said no';
+  if (!deciding && !closed) return { ok: false, error: 'Choose how it went.' };
+  if (!LOG_FOLLOW_UP_OUTCOMES.includes(outcome)) return { ok: false, error: 'Choose how it went.' };
+  const scheduleNext = deciding && followUpsContinue(estimate);
+  return {
+    ok: true,
+    markOpenDone: !!hasOpen,
+    insertDone: !hasOpen,
+    scheduleNext,
+    due: scheduleNext ? repeatFollowUpDue(at) : null,
+    sale: outcome === 'Deposit paid' ? 'deposit' : outcome === 'Said no' ? 'lost' : null,
+  };
+}
+
 export function moneyLabel(amount) {
   const n = Number(amount);
   const value = Number.isFinite(n) ? n : 0;

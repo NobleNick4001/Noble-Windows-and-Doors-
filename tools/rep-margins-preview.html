@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<base href="/">
+<title>Rep profiles preview</title>
+<link rel="stylesheet" href="/css/styles.css">
+</head>
+<body>
+<header class="top">
+  <a class="brand" href="#/rep-profiles"><img src="/assets/noble-logo-trim.png" alt="Noble Windows & Doors LLC"></a>
+  <nav id="nav"></nav>
+  <div id="account"></div>
+</header>
+<main id="app"></main>
+<script type="module">
+import { h, fmt, loadData, priceWindow, installUnit, setMarginProfile, totals, summaryLines, rowAmountText, typeName } from '../js/core.js';
+import { icon } from '../js/icons.js';
+import { render } from '../js/pages/rep-profiles.js';
+
+const shot = new URLSearchParams(location.search).get('shot') || 'admin';
+const nav = document.getElementById('nav');
+nav.replaceChildren(...[
+  ['calculator', 'Quote', 'calculator'],
+  ['estimate', 'Estimate', 'estimate'],
+  ['more', 'More', 'grid'],
+].map(([id, label, ico]) => h('a', { href: '#/' + id, class: shot === 'admin' && id === 'more' ? 'on' : '' }, icon(ico, 'ico'), h('span', { class: 'nl' }, label))));
+document.getElementById('account').replaceChildren(h('span', { class: 'who' }, 'Nicholas Sommer'));
+
+const ROSTER = [
+  { email: 'mgr@noblewandd.com', full_name: 'Nicholas Sommer', role: 'admin' },
+  { email: 'eric@noblewandd.com', full_name: 'Eric Havins', role: 'sales' },
+  { email: 'mgr@noblegcllc.com', full_name: 'George Piekarski', role: 'sales' },
+  { email: 'dan@noblewandd.com', full_name: 'Daniel Smalley', role: 'sales' },
+  { email: 'alex.rivera@noblewandd.com', full_name: 'Alex Rivera', role: 'sales' },
+];
+const MARGINS = [
+  { email: 'mgr@noblewandd.com', full_name: 'Nicholas Sommer', start_margin: 0.45, floor_margin: 0.4 },
+  { email: 'eric@noblewandd.com', full_name: 'Eric Havins', start_margin: 0.45, floor_margin: 0.4 },
+  { email: 'mgr@noblegcllc.com', full_name: 'George Piekarski', start_margin: 0.45, floor_margin: 0.4 },
+  { email: 'dan@noblewandd.com', full_name: 'Daniel Smalley', start_margin: 0.45, floor_margin: 0.4 },
+  { email: 'alex.rivera@noblewandd.com', full_name: 'Alex Rivera', start_margin: 0.65, floor_margin: 0.4 },
+];
+
+const app = document.getElementById('app');
+if (shot === 'admin') {
+  await render(app, { roster: ROSTER, margins: MARGINS, remote: false });
+  document.getElementById('open-alex-rivera-noblewandd-com')?.click();
+} else {
+  await loadData();
+  const spec = {
+    brand: 'milgard', series: 'V250', type: 'hslider', color: 'ww', w: 36, h: 48, qty: 1,
+    label: 'Kitchen', options: [], addons: [],
+    install: { type: 'standard', surcharges: [], override: null, custom: null, frameType: 'zbar' },
+  };
+  const quoteAt = (start, floor) => {
+    setMarginProfile({ start, floor, enforced: true, email: 'preview@noblewandd.com' });
+    const priced = priceWindow(spec);
+    const line = { ...spec, unit: priced.unit, unitBase: priced.unit, pricingMode: 'onelink' };
+    return { line, labor: installUnit(line.install, line), priced };
+  };
+  const card = (priceId, line) => h('div', { class: 'card lineitem' },
+    h('div', { class: 'li-main' },
+      h('div', { class: 'li-text' },
+        h('b', {}, line.label),
+        h('div', { class: 'muted' }, `${typeName(spec.type, 'code')} · ${spec.w}" × ${spec.h}"`)),
+      h('div', { class: 'li-price' }, h('b', { id: priceId }, fmt(line.unit)))));
+
+  if (shot === 'floor') {
+    const { line } = quoteAt(0.65, 0.40);
+    const estimate = { lines: [line], extras: [], promoCode: 'NOBLE10', percentDiscount: 50, stuccoRepair: { on: false, qty: null } };
+    const t = totals(estimate);
+    const page = h('div', { class: 'page', id: 'floor-quote' },
+      h('h1', {}, 'Estimate'),
+      h('p', { class: 'muted' }, 'Alex Rivera'),
+      card('price-floor-line', line));
+    const tot = h('div', { class: 'card totals', id: 'totals' });
+    tot.append(...summaryLines(t).flatMap((row) => [
+      h('div', { class: 'line' + (row.discount ? ' discount' : '') }, h('span', {}, row.id === 'windows' ? 'Windows (1)' : row.label), h('b', {}, rowAmountText(row))),
+      row.note ? h('p', { class: 'note' }, row.note) : null,
+    ].filter(Boolean)));
+    tot.append(h('div', { class: 'line big2' }, h('span', {}, 'Total'), h('b', { id: 'floor-total' }, fmt(t.total))));
+    page.append(h('div', { class: 'card' },
+      h('h3', {}, 'Promo code'),
+      h('p', {}, 'NOBLE10 · 10% off windows'),
+      h('h3', {}, 'Additional discount'),
+      h('p', {}, '50%'),
+      t.floorHit ? h('p', { class: 'note', id: 'floor-message' }, t.floorMessage) : null));
+    page.append(tot);
+    app.replaceChildren(page);
+  } else {
+    const eric = quoteAt(0.45, 0.40);
+    const alex = quoteAt(0.65, 0.40);
+    const block = (who, priceId, pack) => h('section', { class: 'card', id: 'rep-quote-' + who.toLowerCase().split(' ')[0] },
+      h('h2', {}, who),
+      card(priceId, pack.line),
+      h('div', { class: 'line strong' }, h('span', {}, 'Installation'), h('b', { id: priceId + '-install' }, fmt(pack.labor))));
+    const ericCard = block('Eric Havins', 'price-45', eric);
+    const alexCard = block('Alex Rivera', 'price-65', alex);
+    app.replaceChildren(h('div', { class: 'page', id: 'quote-compare' },
+      h('h1', {}, 'Kitchen window'),
+      h('p', { class: 'fine' }, 'Same Milgard V250 slider, 36" × 48". Each rep sees one line total.'),
+      ericCard,
+      alexCard));
+  }
+}
+document.body.dataset.ready = '1';
+</script>
+</body>
+</html>
