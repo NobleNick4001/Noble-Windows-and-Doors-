@@ -191,6 +191,9 @@ body[data-route="estimate-present"] main{max-width:none;padding:0 .35rem calc(96
 .modal{position:fixed;inset:0;z-index:60;background:rgba(14,58,99,.45);display:flex;align-items:flex-end;justify-content:center;overflow:auto;padding:calc(.75rem + constant(safe-area-inset-top)) .75rem calc(.75rem + constant(safe-area-inset-bottom));padding:calc(.75rem + env(safe-area-inset-top)) .75rem calc(.75rem + env(safe-area-inset-bottom))}
 .modal-card{background:#fff;color:var(--ink);border-radius:16px;padding:1rem;width:min(440px,100%);box-shadow:0 8px 30px rgba(14,58,99,.2)}
 .modal-card h3{margin-bottom:.4rem}
+.won-card{width:min(520px,100%)}
+.won-card .pick{margin:.35rem 0 .7rem}
+.won-summary{margin:.35rem 0 0}
 @media (min-width:700px){.modal{align-items:center}}
 .ag-field{display:flex;flex-direction:column;gap:.2rem;margin:.55rem 0}.ag-lbl{font-size:.78rem;font-weight:700;color:var(--navy);text-transform:uppercase;letter-spacing:.03em}.ag-value{min-height:1.4rem}.ag-money{margin:.4rem 0 .6rem}
 .sheet.contract input,.sheet.contract textarea{font-size:16px}
