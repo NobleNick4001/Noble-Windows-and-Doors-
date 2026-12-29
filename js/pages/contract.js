@@ -6,6 +6,7 @@ import { recordSigned, markWon } from '../cloud.js';
 import { markWonModal } from '../mark-won.js';
 import { emptyWonDraft, paymentReady, wonSummary } from '../mark-won.js';
 import { compactWindowList, wallModView } from './estimate.js';
+import { closeLeadForEstimate } from './leads.js';
 import { icon } from '../icons.js';
 
 const fdate = (t) => new Date(t).toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' });
@@ -205,7 +206,7 @@ export function render(root) {
         if (wonUi.busy || !paymentReady(wonUi.draft || {})) return;
         wonUi.busy = true;
         render(root);
-        try { await markWon(e, wonUi.draft || {}); wonUi.confirm = false; wonUi.draft = null; }
+        try { await markWon(e, wonUi.draft || {}); closeLeadForEstimate(e); wonUi.confirm = false; wonUi.draft = null; }
         finally { wonUi.busy = false; render(root); }
       },
     }));

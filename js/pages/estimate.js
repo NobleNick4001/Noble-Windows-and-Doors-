@@ -10,7 +10,7 @@ import { WALL_STRUCTURAL, refreshWallMod, snapHalfFoot, wallModAmount, wallModRa
 import { prlDescription, PRL_QUOTE_LABEL } from '../prl.js';
 import { ax650Description, ax650Model } from '../ax650.js';
 import { markPresented, preparePresented, applyHubspotChoice, userId, refreshEstimates, sendEstimateEmail, canSeeAllEstimates, isAdmin, markLost, markWon, retryWonSync, reopenEstimate, recordAppointment, ensureRemote, flush, linkLeadEstimate } from '../cloud.js';
-import { refresh as refreshLeads, leadsForEstimate } from './leads.js';
+import { refresh as refreshLeads, leadsForEstimate, closeLeadForEstimate } from './leads.js';
 import { applyLeadFill, customerHasText, filterPickerLeads, leadCity } from '../lead-fill.js';
 import { MINE_FILTERS, canDeleteEstimate, inMineFolder, mineCounts, mineSearchMatch } from '../mine-rules.js';
 import { lostConfirm, wonConfirm, deleteConfirm } from './lost.js';
@@ -54,6 +54,7 @@ async function confirmWon(e, rerender) {
   rerender();
   try {
     await markWon(e, wonUi.draft || {});
+    closeLeadForEstimate(e);
     wonUi.confirm = false;
     wonUi.draft = null;
   } finally { wonUi.busy = false; rerender(); }

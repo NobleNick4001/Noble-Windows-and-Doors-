@@ -3,7 +3,7 @@
 import { readFileSync } from 'node:fs';
 import {
   CLOSED_WON_STAGE_ID, PAYMENT_METHODS, canMarkWon, depositPrefill, emptyWonDraft,
-  methodLabel, paymentReady, phoenixCloseDate, phoenixWonDate, wonHubspotNote, wonSummary,
+  methodLabel, paymentReady, phoenixCloseDate, phoenixWonDate, phoenixWonWhen, wonHubspotNote, wonSummary,
 } from '../js/mark-won.js';
 
 const fail = (msg) => { console.error('FAIL', msg); process.exitCode = 1; };
@@ -50,13 +50,30 @@ has(wonSummary({
   status: 'won', amountPaid: 5400, paymentMethod: 'Check', wonAt: evening, wonBy: 'Alex Rivera',
 }), 'Dec 29, 2026', 'the won summary shows the Phoenix date');
 has(wonSummary({
-  status: 'won', amountPaid: 5400, paymentMethod: 'Check', wonAt: evening, wonBy: 'Alex Rivera',
+  status: 'won', amountPaid: 5400, paymentMethod: 'Check', wonAt: evening, wonBy: 'Eric Havins',
 }), 'Phoenix', 'the won summary labels Phoenix time');
+has(wonSummary({
+  status: 'won', amountPaid: 5400, paymentMethod: 'Check', wonAt: evening, wonBy: 'Eric Havins',
+}), 'marked by Eric Havins', 'the won summary names the rep, not the customer');
+const now = new Date();
+const phoenixNow = new Intl.DateTimeFormat('en-US', {
+  timeZone: 'America/Phoenix', weekday: 'short', month: 'short', day: 'numeric', year: 'numeric',
+  hour: 'numeric', minute: '2-digit',
+}).format(now);
+eq(phoenixWonWhen(now.toISOString()), phoenixNow, 'the won time uses America/Phoenix, not a UTC slice');
+const utcHour = now.getUTCHours();
+const phoenixHour = Number(new Intl.DateTimeFormat('en-US', { timeZone: 'America/Phoenix', hour: 'numeric', hour12: false }).format(now));
+if (utcHour !== phoenixHour) {
+  const utcLabel = new Intl.DateTimeFormat('en-US', { timeZone: 'UTC', hour: 'numeric', minute: '2-digit' }).format(now);
+  if (phoenixWonWhen(now.toISOString()).includes(utcLabel) && utcHour !== phoenixHour) {
+    fail('the won time used the UTC clock');
+  }
+}
 
 eq(CLOSED_WON_STAGE_ID, '4066102990', 'Closed Won is the Residential stage from HubSpot');
 
 const sw = read('../sw.js');
-has(sw, "const CACHE = 'nwd-sales-v101-mark-won'", 'service worker cache was bumped');
+has(sw, "const CACHE = 'nwd-sales-v102-mark-won'", 'service worker cache was bumped');
 has(sw, 'js/mark-won.js', 'the mark-won module is cached');
 
 const page = read('../js/pages/estimate.js');
@@ -89,6 +106,8 @@ eq(/pat-|sk_live|service_role key|eyJ/.test(migration), false, 'migration has no
 
 const log = read('../js/log-followup.js');
 has(log, "estimate.status !== 'presented' && estimate.status !== 'signed'", 'log follow-up can mark a presented estimate won');
+has(read('../js/pages/leads.js'), 'Closed won', 'the Active leads list can show a lead closed as won');
+has(read('../js/pages/leads.js'), 'closeLeadForEstimate', 'marking an estimate won closes the linked lead in the app');
 
 if (process.exitCode) console.error('mark won check failed');
 else console.log('mark won check ok');

@@ -4,6 +4,7 @@ import { registerAttention } from '../attention.js';
 import { isAdmin, loadFollowUps, completeFollowUp, snoozeFollowUp, syncFromHubspot } from '../cloud.js';
 import { logFollowUpPanel, submitLogFollowUp } from '../log-followup.js';
 import { markWonModal } from '../mark-won.js';
+import { closeLeadForEstimate } from './leads.js';
 import { canMarkWon, emptyWonDraft, paymentReady } from '../mark-won.js';
 import { dueBucket, formatPhoenix, isDueOrOverdue } from '../../supabase/functions/_shared/assistant.js';
 
@@ -264,6 +265,7 @@ export async function render(root) {
             draw();
             return;
           }
+          closeLeadForEstimate(wonUi.estimate);
           wonUi.confirm = false;
           wonUi.draft = null;
           wonUi.estimate = null;
