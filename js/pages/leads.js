@@ -1,4 +1,4 @@
-import { h, toast, estimates, browserOffline, OFFLINE_MESSAGE } from '../core.js';
+import { h, toast, estimates, totals, browserOffline, OFFLINE_MESSAGE } from '../core.js';
 import { mineTabs } from '../mine-tabs.js';
 import { registerAttention } from '../attention.js';
 import {
@@ -8,6 +8,8 @@ import {
 } from '../cloud.js';
 import { sourceLabel, stageLabel, repBlockReason, isNewLead, isActiveLead, isBoardLead, lastTouch } from '../lead-labels.js';
 import { logFollowUpPanel, submitLogFollowUp } from '../log-followup.js';
+import { markWonModal } from '../mark-won.js';
+import { canMarkWon, emptyWonDraft, paymentReady, wonSummary } from '../mark-won.js';
 import { applyLeadFill, pickerLeads } from '../lead-fill.js';
 import { assignmentText, overdueText } from '../../supabase/functions/_shared/quo.js';
 import { leadCallPlan } from '../../supabase/functions/_shared/lead-clock.js';
@@ -436,6 +438,14 @@ export function leadDetailPage({ lead, now = new Date(), onBack, onCalled, onSav
       lead.dismiss_reason ? h('p', { class: 'fine' }, lead.dismiss_reason) : null));
     return page;
   }
+  if (lead.stage === 'won') {
+    const local = estimates.list().find((item) => item.remoteId === lead.estimate_id || item.leadId === lead.id);
+    page.append(h('div', { class: 'card', id: 'lead-won' },
+      h('h1', {}, lead.name || 'Customer'),
+      h('p', { id: 'lead-won-summary' }, wonSummary(local) || 'Won. This lead is closed.'),
+      local?.hubspotWonPending ? h('p', { class: 'warn' }, 'Saved. HubSpot will sync.') : null));
+    return page;
+  }
   const call = telHref(lead.phone);
   const showClock = lead.stage === 'new' && !lead.called_at && lead.call_due_at;
   const current = lead.stage;
@@ -455,7 +465,7 @@ export function leadDetailPage({ lead, now = new Date(), onBack, onCalled, onSav
       stageBtn('appointment', 'Appointment', () => document.getElementById('appt-date')?.focus()),
       stageBtn('presented', 'Shown', onPresented),
       h('a', { class: 'btn' + (current === 'follow_up' ? ' on' : ''), id: 'stage-follow_up', href: '#/saved/followups' }, 'Follow-up'),
-      stageBtn('won', 'Deposit paid', onWon),
+      stageBtn('won', 'Mark as won', onWon),
       stageBtn('lost', 'No', onLost, ' danger')),
     h('button', { type: 'button', class: 'btn', id: 'lead-log', onclick: () => onLog?.() }, 'Log follow-up'),
     logging ? logFollowUpPanel({ idPrefix: 'lead', onSave: onSaveLog, onCancel: onCancelLog }) : null,
@@ -623,10 +633,11 @@ export async function renderActive(root) {
 export async function renderDetail(root, id) {
   const gen = viewGen;
   let logging = false;
+  const wonUi = { confirm: false, busy: false, draft: null, estimate: null, after: null };
   const draw = () => {
     if (gen !== viewGen) return;
     const lead = rows.find((row) => row.id === id && (isAdmin() || row.owner_id === userId()));
-    root.replaceChildren(leadDetailPage({
+    const page = leadDetailPage({
       lead,
       onBack: () => { location.hash = lead && isActiveLead(lead) ? '#/saved/active' : '#/saved/leads'; },
       onCalled: async () => {
@@ -647,12 +658,16 @@ export async function renderDetail(root, id) {
         draw();
       },
       onPresented: () => openEstimate(lead),
-      onWon: () => outcome(lead, 'won'),
+      onWon: () => startWon(lead),
       onLost: () => outcome(lead, 'lost'),
       logging,
       onLog: () => { logging = !logging; draw(); },
       onCancelLog: () => { logging = false; draw(); },
       onSaveLog: async (fields) => {
+        if (fields.outcome === 'Deposit paid') {
+          startWon(lead, fields);
+          return;
+        }
         const res = await submitLogFollowUp({
           estimateId: lead?.estimate_id || '',
           leadId: id,
@@ -675,8 +690,60 @@ export async function renderDetail(root, id) {
         await refresh();
         draw();
       },
-    }));
+    });
+    if (wonUi.confirm && wonUi.estimate) {
+      page.append(markWonModal({
+        customer: wonUi.estimate.customer?.name || lead?.name,
+        total: totals(wonUi.estimate).total,
+        draft: wonUi.draft,
+        busy: wonUi.busy,
+        onDraft: (next) => { wonUi.draft = next; draw(); },
+        onCancel: () => { wonUi.confirm = false; wonUi.draft = null; wonUi.estimate = null; wonUi.after = null; draw(); },
+        onConfirm: async () => {
+          if (wonUi.busy || !paymentReady(wonUi.draft || {})) return;
+          wonUi.busy = true;
+          draw();
+          try {
+            if (wonUi.after) {
+              const logged = await submitLogFollowUp({ ...wonUi.after, payment: wonUi.draft });
+              if (!logged.ok) { toast(logged.error || 'The follow-up was not logged.'); return; }
+              logging = false;
+            } else {
+              const res = await markWon(wonUi.estimate, wonUi.draft || {});
+              if (res?.ok === false && wonUi.estimate.status !== 'won') return;
+            }
+            wonUi.confirm = false;
+            wonUi.draft = null;
+            wonUi.estimate = null;
+            wonUi.after = null;
+            await refresh();
+          } finally {
+            wonUi.busy = false;
+            draw();
+          }
+        },
+      }));
+    }
+    root.replaceChildren(page);
   };
+  function startWon(lead, logFields) {
+    const local = estimates.list().find((item) => item.remoteId === lead?.estimate_id || item.leadId === lead?.id);
+    if (!local || !canMarkWon(local)) {
+      toast('Show the estimate before marking it won.');
+      return;
+    }
+    wonUi.estimate = local;
+    wonUi.draft = emptyWonDraft(totals(local).total);
+    wonUi.confirm = true;
+    wonUi.after = logFields ? {
+      estimateId: lead?.estimate_id || '',
+      leadId: id,
+      type: logFields.type,
+      outcome: logFields.outcome,
+      note: logFields.note,
+    } : null;
+    draw();
+  }
   if (!loaded) {
     await refresh();
     if (gen !== viewGen) return;
@@ -711,13 +778,10 @@ async function outcome(lead, kind) {
   if (!lead) return;
   const local = estimates.list().find((item) => item.remoteId === lead.estimate_id || item.leadId === lead.id);
   if (kind === 'won') {
-    if (!local || local.status !== 'signed') {
-      toast('Sign the agreement, then mark the deposit paid.');
+    if (!local || !canMarkWon(local)) {
+      toast('Show the estimate before marking it won.');
       return;
     }
-    const res = await markWon(local);
-    if (res?.ok === false && local.status !== 'won') return;
-    await refresh();
     return;
   }
   if (local && (local.status === 'presented' || local.status === 'signed')) {

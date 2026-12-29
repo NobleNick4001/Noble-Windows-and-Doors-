@@ -9,11 +9,13 @@ import { prlLineEditor } from './prl-ui.js';
 import { WALL_STRUCTURAL, refreshWallMod, snapHalfFoot, wallModAmount, wallModRate, wallModText } from '../wall-mod.js';
 import { prlDescription, PRL_QUOTE_LABEL } from '../prl.js';
 import { ax650Description, ax650Model } from '../ax650.js';
-import { markPresented, preparePresented, applyHubspotChoice, userId, refreshEstimates, sendEstimateEmail, canSeeAllEstimates, isAdmin, markLost, markWon, reopenEstimate, recordAppointment, ensureRemote, flush, linkLeadEstimate } from '../cloud.js';
+import { markPresented, preparePresented, applyHubspotChoice, userId, refreshEstimates, sendEstimateEmail, canSeeAllEstimates, isAdmin, markLost, markWon, retryWonSync, reopenEstimate, recordAppointment, ensureRemote, flush, linkLeadEstimate } from '../cloud.js';
 import { refresh as refreshLeads, leadsForEstimate } from './leads.js';
 import { applyLeadFill, customerHasText, filterPickerLeads, leadCity } from '../lead-fill.js';
 import { MINE_FILTERS, canDeleteEstimate, inMineFolder, mineCounts, mineSearchMatch } from '../mine-rules.js';
 import { lostConfirm, wonConfirm, deleteConfirm } from './lost.js';
+import { canMarkWon, emptyWonDraft, paymentReady, wonSummary } from '../mark-won.js';
+import { formatPhoenix } from '../../supabase/functions/_shared/assistant.js';
 import { renderRep } from './sales.js';
 import { contractPay, makeEstimatePdf } from '../pdf.js';
 import { icon } from '../icons.js';
@@ -26,26 +28,35 @@ const pctUi = { forId: null, draft: '', dirty: false, error: '' };
 const hubUi = { estimateId: null, matches: [], autoId: null, busy: false, intent: null, goPresent: false };
 const sendUi = { busy: false, error: '', confirm: '' };
 const lostUi = { forId: null, confirm: false, busy: false };
-const wonUi = { forId: null, confirm: false, busy: false };
+const wonUi = { forId: null, confirm: false, busy: false, draft: null };
 const deleteUi = { forId: null, confirm: false, busy: false };
 let deleteNotice = '';
 window.addEventListener('nwd-delete-failed', (ev) => {
   deleteNotice = ev.detail?.message || "Couldn't delete this estimate. It is back in your list.";
 });
-const fdate = (t) => new Date(t).toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' });
+const fdate = (t) => formatPhoenix(t, { year: 'numeric', month: 'long', day: 'numeric' });
 function statusLabel(status) {
   if (status === 'signed') return 'Signed, deposit due';
   if (status === 'presented') return 'Shown';
   if (status === 'lost') return 'No';
-  if (status === 'won') return 'Deposit paid';
+  if (status === 'won') return 'Won';
   return 'Draft';
+}
+function openWon(e, total) {
+  wonUi.forId = e.id;
+  wonUi.confirm = true;
+  wonUi.draft = emptyWonDraft(total);
 }
 async function confirmWon(e, rerender) {
   if (wonUi.busy) return;
+  if (!paymentReady(wonUi.draft || {})) return;
   wonUi.busy = true;
   rerender();
-  try { await markWon(e); wonUi.confirm = false; }
-  finally { wonUi.busy = false; rerender(); }
+  try {
+    await markWon(e, wonUi.draft || {});
+    wonUi.confirm = false;
+    wonUi.draft = null;
+  } finally { wonUi.busy = false; rerender(); }
 }
 function canDelete(e, uid) {
   return canDeleteEstimate(e, { admin: isAdmin(), uid });
@@ -409,6 +420,7 @@ export function render(root) {
   syncCustomerName(e.customer);
   const signed = e.status === 'signed' || (e.contract?.signatures?.p1a && e.contract?.signatures?.p1b);
   if (lostUi.forId !== e.id) { lostUi.forId = e.id; lostUi.confirm = false; lostUi.busy = false; }
+  if (wonUi.forId && wonUi.forId !== e.id) { wonUi.confirm = false; wonUi.draft = null; wonUi.busy = false; }
   const statusWord = statusLabel(e.status);
   const setPart = (key, value) => {
     e.customer[key] = value;
@@ -416,7 +428,7 @@ export function render(root) {
     if (!e.hubspotContactId) delete e.hubspotChoice;
     save();
   };
-  wrap.append(h('div', {}, h('h1', {}, 'Estimate'), h('div', { class: 'muted' }, `${e.number} · ${fdate(e.created)} · ${statusWord}`), signed ? h('div', { class: 'fine', id: 'agreement-signed' }, 'Agreement signed') : null));
+  wrap.append(h('div', {}, h('h1', {}, 'Estimate'), h('div', { class: 'muted' }, `${e.number} · ${fdate(e.created)} · ${statusWord}`), signed ? h('div', { class: 'fine', id: 'agreement-signed' }, 'Agreement signed') : null, e.status === 'won' ? h('p', { class: 'fine won-summary', id: 'won-summary' }, wonSummary(e)) : null, e.status === 'won' && e.hubspotWonPending ? h('div', { class: 'row gap wrap', id: 'won-sync' }, h('p', { class: 'warn' }, 'Saved. HubSpot will sync.'), h('button', { type: 'button', class: 'btn sm', id: 'btn-won-retry', onclick: async () => { await retryWonSync(e); rerender(); } }, 'Retry HubSpot')) : null));
   if (pickUi.forId && pickUi.forId !== e.id) {
     pickUi.open = false;
     pickUi.query = '';
@@ -451,7 +463,7 @@ export function render(root) {
   wrap.append(h('div', { class: 'row wrap gap' },
     h('button', { class: 'btn', onclick: () => { estimates.startNew(); rerender(); } }, icon('plus'), 'New'),
     h('button', { class: 'btn', onclick: () => { if (!e.lines.length && !e.customer.name && !(e.overlays || []).length) return toast('Nothing to duplicate yet'); save(); estimates.duplicate(e.id); toast('Duplicated'); rerender(); } }, 'Duplicate'),
-    e.status === 'signed' ? h('button', { type: 'button', class: 'btn primary', id: 'btn-deposit', disabled: wonUi.busy ? true : null, onclick: () => { wonUi.confirm = true; rerender(); } }, 'Deposit paid') : null,
+    canMarkWon(e) ? h('button', { type: 'button', class: 'btn primary', id: 'btn-deposit', disabled: wonUi.busy ? true : null, onclick: () => { openWon(e, totals(e).total); rerender(); } }, 'Mark as won') : null,
     (e.status === 'presented' || e.status === 'signed') ? h('button', { type: 'button', class: 'btn danger', id: 'btn-lost', disabled: lostUi.busy ? true : null, onclick: () => { lostUi.confirm = true; rerender(); } }, 'No') : null,
     (e.status === 'won' || e.status === 'lost') && isAdmin() ? h('button', { type: 'button', class: 'btn', id: 'btn-reopen', onclick: () => reopenEstimate(e) }, 'Reopen') : null,
     canDelete(e, userId()) ? h('button', { type: 'button', class: 'btn danger', id: 'btn-delete', onclick: () => { deleteNotice = ''; deleteUi.forId = e.id; deleteUi.confirm = true; rerender(); } }, 'Delete') : null,
@@ -671,12 +683,14 @@ export function render(root) {
       onConfirm: () => confirmLost(e, rerender),
     }));
   }
-  if (wonUi.confirm && e.status === 'signed') {
+  if (wonUi.confirm && canMarkWon(e)) {
     wrap.append(wonConfirm({
       customer: e.customer?.name,
       total: totals(e).total,
+      draft: wonUi.draft,
       busy: wonUi.busy,
-      onCancel: () => { wonUi.confirm = false; rerender(); },
+      onDraft: (next) => { wonUi.draft = next; rerender(); },
+      onCancel: () => { wonUi.confirm = false; wonUi.draft = null; rerender(); },
       onConfirm: () => confirmWon(e, rerender),
     }));
   }
@@ -914,7 +928,7 @@ export function renderList(root, sub) {
         h('button', { class: 'btn primary', onclick: () => { estimates.open(x.id); location.hash = '#/estimate'; } }, 'Open'),
         digits ? h('a', { class: 'btn', href: 'tel:' + digits }, 'Call') : null,
         h('button', { class: 'btn sm', onclick: () => { estimates.duplicate(x.id); location.hash = '#/estimate'; } }, 'Duplicate'),
-        x.status === 'signed' && mine ? h('button', { type: 'button', class: 'btn sm primary', id: 'btn-deposit-' + x.id, onclick: () => { wonUi.forId = x.id; wonUi.confirm = true; renderList(root); } }, 'Deposit paid') : null,
+        canMarkWon(x) && mine ? h('button', { type: 'button', class: 'btn sm primary', id: 'btn-deposit-' + x.id, onclick: () => { openWon(x, totals(x).total); renderList(root); } }, 'Mark as won') : null,
         (x.status === 'presented' || x.status === 'signed') && mine ? h('button', { type: 'button', class: 'btn sm danger', id: 'btn-lost-' + x.id, onclick: () => { lostUi.forId = x.id; lostUi.confirm = true; renderList(root); } }, 'No') : null,
         canDelete(x, uid) ? h('button', { type: 'button', class: 'btn sm danger', id: 'btn-delete-' + x.id, onclick: () => { deleteNotice = ''; deleteUi.forId = x.id; deleteUi.confirm = true; renderList(root); } }, 'Delete') : null)));
   });
@@ -931,13 +945,15 @@ export function renderList(root, sub) {
     }
   }
   if (wonUi.confirm) {
-    const target = all.find((x) => x.id === wonUi.forId && x.status === 'signed');
+    const target = all.find((x) => x.id === wonUi.forId && canMarkWon(x));
     if (target) {
       wrap.append(wonConfirm({
         customer: target.customer?.name,
         total: totals(target).total,
+        draft: wonUi.draft,
         busy: wonUi.busy,
-        onCancel: () => { wonUi.confirm = false; renderList(root); },
+        onDraft: (next) => { wonUi.draft = next; renderList(root); },
+        onCancel: () => { wonUi.confirm = false; wonUi.draft = null; renderList(root); },
         onConfirm: () => confirmWon(target, () => renderList(root)),
       }));
     }

@@ -29,7 +29,7 @@ const STAGE_LABELS = {
   presented: 'Shown',
   follow_up: 'Follow-up',
   signed: 'Signed, deposit due',
-  won: 'Deposit paid',
+  won: 'Won',
   lost: 'No',
   invalid: 'Invalid',
   dismissed: 'Dismissed',

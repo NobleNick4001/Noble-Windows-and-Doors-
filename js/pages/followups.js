@@ -1,8 +1,10 @@
-import { h, fmt, toast, estimates, browserOffline, OFFLINE_MESSAGE } from '../core.js';
+import { h, fmt, toast, estimates, totals, browserOffline, OFFLINE_MESSAGE } from '../core.js';
 import { mineTabs } from '../mine-tabs.js';
 import { registerAttention } from '../attention.js';
 import { isAdmin, loadFollowUps, completeFollowUp, snoozeFollowUp, syncFromHubspot } from '../cloud.js';
 import { logFollowUpPanel, submitLogFollowUp } from '../log-followup.js';
+import { markWonModal } from '../mark-won.js';
+import { canMarkWon, emptyWonDraft, paymentReady } from '../mark-won.js';
 import { dueBucket, formatPhoenix, isDueOrOverdue } from '../../supabase/functions/_shared/assistant.js';
 
 let rows = [];
@@ -162,6 +164,7 @@ export async function render(root) {
   let refreshing = false;
   let message = '';
   let statusLine = '';
+  const wonUi = { confirm: false, busy: false, draft: null, estimate: null, row: null, fields: null };
   const draw = () => {
     root.replaceChildren(followUpsPage({
       rows,
@@ -193,6 +196,21 @@ export async function render(root) {
       onLog: (row) => { loggingId = loggingId === row.id ? '' : row.id; draw(); },
       onCancelLog: () => { loggingId = ''; draw(); },
       onSaveLog: async (row, fields) => {
+        if (fields.outcome === 'Deposit paid') {
+          const local = estimates.list().find((e) => e.remoteId === row.estimate_id || e.id === row.estimate_id);
+          if (!local || !canMarkWon(local)) {
+            message = 'Show the estimate before marking it won.';
+            draw();
+            return;
+          }
+          wonUi.confirm = true;
+          wonUi.estimate = local;
+          wonUi.row = row;
+          wonUi.fields = fields;
+          wonUi.draft = emptyWonDraft(totals(local).total);
+          draw();
+          return;
+        }
         busyId = row.id;
         draw();
         const res = await submitLogFollowUp({
@@ -218,6 +236,47 @@ export async function render(root) {
         draw();
       },
     }));
+    if (wonUi.confirm && wonUi.estimate) {
+      root.append(markWonModal({
+        customer: wonUi.estimate.customer?.name,
+        total: totals(wonUi.estimate).total,
+        draft: wonUi.draft,
+        busy: wonUi.busy,
+        onDraft: (next) => { wonUi.draft = next; draw(); },
+        onCancel: () => { wonUi.confirm = false; wonUi.draft = null; wonUi.estimate = null; wonUi.row = null; wonUi.fields = null; draw(); },
+        onConfirm: async () => {
+          if (wonUi.busy || !paymentReady(wonUi.draft || {})) return;
+          wonUi.busy = true;
+          draw();
+          const row = wonUi.row;
+          const fields = wonUi.fields || {};
+          const res = await submitLogFollowUp({
+            followUpId: row?.id,
+            estimateId: row?.estimate_id,
+            type: fields.type,
+            outcome: fields.outcome,
+            note: fields.note,
+            payment: wonUi.draft,
+          });
+          wonUi.busy = false;
+          if (!res.ok) {
+            message = res.error || 'The follow-up was not logged.';
+            draw();
+            return;
+          }
+          wonUi.confirm = false;
+          wonUi.draft = null;
+          wonUi.estimate = null;
+          wonUi.row = null;
+          wonUi.fields = null;
+          loggingId = '';
+          statusLine = nameOf(row) + ' logged.';
+          message = '';
+          await refresh();
+          draw();
+        },
+      }));
+    }
   };
   function openRow(row) {
     const local = estimates.list().find((e) => e.remoteId === row.estimate_id || e.id === row.estimate_id);

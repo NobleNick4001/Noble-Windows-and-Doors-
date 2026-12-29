@@ -3,6 +3,8 @@ import { migratePrehungEstimate } from '../prehung.js';
 import { mountSignature } from '../sign.js';
 import { makeContractPdf, makeEstimatePdf, moneyWords, contractPay } from '../pdf.js';
 import { recordSigned, markWon } from '../cloud.js';
+import { markWonModal } from '../mark-won.js';
+import { emptyWonDraft, paymentReady, wonSummary } from '../mark-won.js';
 import { compactWindowList, wallModView } from './estimate.js';
 import { icon } from '../icons.js';
 
@@ -112,6 +114,7 @@ function sigBox(key, label, optional, c) {
   return box;
 }
 const pads = {};
+const wonUi = { confirm: false, busy: false, draft: null };
 
 function downloadBlob(blob, name) {
   const a = h('a', { href: URL.createObjectURL(blob), download: name });
@@ -182,14 +185,31 @@ export function render(root) {
     h('p', { class: 'fine' }, 'Purchaser 1 signs page 1 and page 2. Purchaser 2 is optional. Email uses the share sheet on iPhone and iPad so Mail can attach both PDFs. The customer address is copied for you to paste.'),
     stale,
     h('button', { type: 'button', class: 'btn primary xl', id: 'btn-send', onclick: () => send(e, c, a) }, 'Email contract and estimate'),
-    e.status === 'signed' ? h('button', { type: 'button', class: 'btn primary xl', id: 'btn-deposit', onclick: () => markWon(e) }, 'Deposit paid') : null,
-    e.status === 'won' ? h('p', { class: 'fine', id: 'deposit-paid-note' }, 'Deposit paid. This counts as a sale.') : null,
+    (e.status === 'presented' || e.status === 'signed') ? h('button', { type: 'button', class: 'btn primary xl', id: 'btn-deposit', onclick: () => { wonUi.confirm = true; wonUi.draft = emptyWonDraft(totals(e).total, a.depositPct); render(root); } }, 'Mark as won') : null,
+    e.status === 'won' ? h('p', { class: 'fine', id: 'deposit-paid-note' }, wonSummary(e) || 'Won. This counts as a sale.') : null,
     fallback,
     h('a', { class: 'btn', href: '#/estimate', id: 'btn-back-est' }, icon('arrow'), 'Back to estimate'));
 
   const wrap = h('div', { class: 'page contract-page' },
     h('div', { class: 'noprint row between wrap safe-top' }, h('h1', {}, 'Purchase agreement'), h('a', { class: 'btn', id: 'btn-contract-back', href: '#/estimate' }, icon('arrow'), 'Estimate')),
     page1, page2, actions);
+  if (wonUi.confirm && (e.status === 'presented' || e.status === 'signed')) {
+    wrap.append(markWonModal({
+      customer: e.customer?.name,
+      total: totals(e).total,
+      draft: wonUi.draft,
+      busy: wonUi.busy,
+      onDraft: (next) => { wonUi.draft = next; render(root); },
+      onCancel: () => { wonUi.confirm = false; wonUi.draft = null; render(root); },
+      onConfirm: async () => {
+        if (wonUi.busy || !paymentReady(wonUi.draft || {})) return;
+        wonUi.busy = true;
+        render(root);
+        try { await markWon(e, wonUi.draft || {}); wonUi.confirm = false; wonUi.draft = null; }
+        finally { wonUi.busy = false; render(root); }
+      },
+    }));
+  }
   root.replaceChildren(wrap);
 
   wrap.querySelectorAll('.sig-box').forEach((box) => {
