@@ -1,0 +1,8 @@
+{
+  "_readme": "Sales commission. Baseline is baseRate of the 40% material benchmark plus labor. Material sold above that benchmark splits excessShare with the salesman, up to marginCap. weeklyDraw is informational only.",
+  "baseRate": 0.08,
+  "benchmarkMargin": 0.40,
+  "excessShare": 0.50,
+  "marginCap": 0.55,
+  "weeklyDraw": 1500
+}

@@ -67,3 +67,9 @@ has(more, 'more-lead-badge', 'admin More > Leads uses the orange bubble');
 
 if (process.exitCode) console.error('dismiss lead check failed');
 else console.log('dismiss lead check ok');
+
+const swCache = readFileSync(new URL('../sw.js', import.meta.url), 'utf8');
+if (!swCache.includes("const CACHE = 'nwd-sales-v104-commission'")) {
+  console.error('FAIL service worker cache should be nwd-sales-v104-commission');
+  process.exitCode = 1;
+}

@@ -1,6 +1,7 @@
-import { $, h, loadData, estimates, repriceDraftLines, dismissToast } from './core.js';
+import { $, h, loadData, estimates, repriceDraftLines, dismissToast, data } from './core.js';
 import { icon, svg } from './icons.js';
 import { startAuth, isAdmin, mountAccount, signIn, signUp, consumeAuthMessage, paintConnection, applyOwnMargin } from './cloud.js';
+import { setCommissionRules } from './commission.js';
 import { renderLogin } from './pages/auth.js';
 import * as calculator from './pages/calculator.js';
 import * as prehung from './pages/prehung-ui.js';
@@ -169,6 +170,7 @@ function boot() {
     onReady: async () => {
       try {
         await loadData();
+        setCommissionRules(data.commission);
         await applyOwnMargin();
         const id = estimates.currentId();
         const cur = id && estimates.all()[id];

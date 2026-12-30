@@ -88,3 +88,9 @@ if (!css.includes('padding-top:calc(.3rem + env(safe-area-inset-top))')) fail('p
 if (!css.includes('calc(.2rem + env(safe-area-inset-bottom))')) fail('bottom nav should keep the home-indicator inset');
 
 if (!process.exitCode) console.log('compact lines ok');
+
+const swCache = readFileSync(new URL('../sw.js', import.meta.url), 'utf8');
+if (!swCache.includes("const CACHE = 'nwd-sales-v104-commission'")) {
+  console.error('FAIL service worker cache should be nwd-sales-v104-commission');
+  process.exitCode = 1;
+}

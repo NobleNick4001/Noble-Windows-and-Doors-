@@ -212,3 +212,9 @@ if (elevationModel({ w: 30, h: 40, type: 'picture' }).flags.grid) fail('grids mu
 
 if (process.exitCode) console.error('quote layout check failed');
 else console.log('quote layout check ok');
+
+const swCache = readFileSync(new URL('../sw.js', import.meta.url), 'utf8');
+if (!swCache.includes("const CACHE = 'nwd-sales-v104-commission'")) {
+  console.error('FAIL service worker cache should be nwd-sales-v104-commission');
+  process.exitCode = 1;
+}

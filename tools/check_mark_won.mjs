@@ -73,7 +73,7 @@ if (utcHour !== phoenixHour) {
 eq(CLOSED_WON_STAGE_ID, '4066102990', 'Closed Won is the Residential stage from HubSpot');
 
 const sw = read('../sw.js');
-has(sw, "const CACHE = 'nwd-sales-v103-five-year-warranty'", 'service worker cache was bumped');
+has(sw, "const CACHE = 'nwd-sales-v104-commission'", 'service worker cache was bumped');
 has(sw, 'js/mark-won.js', 'the mark-won module is cached');
 
 const page = read('../js/pages/estimate.js');

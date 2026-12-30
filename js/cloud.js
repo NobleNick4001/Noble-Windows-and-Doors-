@@ -193,6 +193,8 @@ export function fromRow(row) {
   if (row.signed_at) e.signedAt = row.signed_at;
   if (row.lost_at) e.lostAt = row.lost_at;
   if (row.won_at) e.wonAt = row.won_at;
+  if (row.won_on) e.wonOn = row.won_on;
+  if (row.deposit_paid_at) e.depositPaidAt = row.deposit_paid_at;
   if (row.sent_at) e.sentAt = row.sent_at;
   if (row.sent_to) e.sentTo = row.sent_to;
   if (row.updated_at) e.updated = Date.parse(row.updated_at);
@@ -506,7 +508,7 @@ async function insertContract(sb, e, ownerId) {
 }
 
 async function pull(sb) {
-  const { data, error } = await sb.from('estimates').select('id, owner_id, status, document, hubspot_contact_id, hubspot_deal_id, presented_at, signed_at, won_at, lost_at, sent_at, sent_to, updated_at, deleted_at, profiles!owner_id(full_name, email), contracts(id, signed_at)').order('updated_at', { ascending: false });
+  const { data, error } = await sb.from('estimates').select('id, owner_id, status, document, hubspot_contact_id, hubspot_deal_id, presented_at, signed_at, won_at, won_on, deposit_paid_at, lost_at, sent_at, sent_to, updated_at, deleted_at, profiles!owner_id(full_name, email), contracts(id, signed_at)').order('updated_at', { ascending: false });
   if (error || !data) return;
   const queued = new Set(loadQueue().map((q) => q.remoteId));
   const gone = loadTombstones();
@@ -903,6 +905,15 @@ export async function loadSalesExtras() {
       customer: row.estimates?.customer_name || 'Customer',
     })),
   };
+}
+
+export async function loadCommissionPeople() {
+  if (!isAdmin()) return { people: [] };
+  const sb = await getSupabase();
+  if (!sb) return { error: 'Sign in to open commission.', people: [] };
+  const { data, error } = await sb.from('profiles').select('id, email, full_name, role').order('full_name');
+  if (error) return { error: error.message, people: [] };
+  return { people: data || [] };
 }
 
 export async function loadAdminSales() {
