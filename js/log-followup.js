@@ -7,10 +7,10 @@ function localEstimate(estimateId) {
   return estimates.list().find((item) => item.remoteId === estimateId || item.id === estimateId) || null;
 }
 
-export async function submitLogFollowUp({ followUpId, estimateId, leadId, type, outcome, note }) {
+export async function submitLogFollowUp({ followUpId, estimateId, leadId, type, outcome, note, payment }) {
   const estimate = localEstimate(estimateId);
-  if (outcome === 'Deposit paid' && (!estimate || estimate.status !== 'signed')) {
-    return { ok: false, error: 'Sign the agreement before marking the deposit paid.' };
+  if (outcome === 'Deposit paid' && (!estimate || (estimate.status !== 'presented' && estimate.status !== 'signed'))) {
+    return { ok: false, error: 'Show the estimate before marking it won.' };
   }
   if (outcome === 'Said no' && estimate && estimate.status !== 'presented' && estimate.status !== 'signed') {
     return { ok: false, error: 'Show the estimate before marking it no.' };
@@ -26,7 +26,7 @@ export async function submitLogFollowUp({ followUpId, estimateId, leadId, type, 
         : { ok: false };
     if (!hub.ok) toast('Follow-up saved here. HubSpot did not get the note yet.');
   }
-  if (logged.data?.sale === 'deposit' && estimate) await markWon(estimate);
+  if (logged.data?.sale === 'deposit' && estimate) await markWon(estimate, payment);
   if (logged.data?.sale === 'lost' && estimate) await markLost(estimate);
   return logged;
 }

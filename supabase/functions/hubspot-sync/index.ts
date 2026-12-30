@@ -176,18 +176,59 @@ async function createContact(token: string, query: { name: string; email: string
   }, { ...audit, action: 'contact.create', hubspotObject: 'contact' });
 }
 
+// Residential pipeline Closed Won, looked up from HubSpot portal 245683170.
+const RESIDENTIAL_PIPELINE_ID = '2458003176';
+const CLOSED_WON_STAGE_ID = '4066102990';
+
+function phoenixCloseDate(iso?: string) {
+  const at = iso ? new Date(iso) : new Date();
+  const shifted = new Date(at.getTime() - 7 * 60 * 60 * 1000);
+  const year = shifted.getUTCFullYear();
+  const month = String(shifted.getUTCMonth() + 1).padStart(2, '0');
+  const day = String(shifted.getUTCDate()).padStart(2, '0');
+  return `${year}-${month}-${day}`;
+}
+
+function moneyPlain(amount: unknown) {
+  const n = Number(amount);
+  const value = Number.isFinite(n) ? n : 0;
+  const whole = Math.abs(value - Math.round(value)) < 0.001;
+  return value.toLocaleString('en-US', {
+    style: 'currency',
+    currency: 'USD',
+    minimumFractionDigits: whole ? 0 : 2,
+    maximumFractionDigits: 2,
+  });
+}
+
+function wonDealNote({ amount, method, other, note, rep }: {
+  amount?: unknown; method?: string; other?: string; note?: string; rep?: string;
+}) {
+  const how = String(method || '') === 'Other'
+    ? (String(other || '').trim() || 'Other')
+    : (String(method || '').trim() || 'payment');
+  const extra = String(note || '').replace(/\s+/g, ' ').trim();
+  const who = String(rep || '').trim() || 'a rep';
+  const parts = [`Won – deposit ${moneyPlain(amount)} paid by ${how}`];
+  if (extra) parts.push(extra);
+  parts.push(`marked by ${who}`);
+  return parts.join(' – ');
+}
+
 async function dealStage(token: string, event: string, pipelineHint?: string) {
   const pipelines = await hubspot(token, '/crm/v3/pipelines/deals');
   const list = pipelines?.results || [];
-  const pipeline = list.find((p: any) => p.id === pipelineHint)
+  const pipeline = (event === 'won' ? list.find((p: any) => p.id === RESIDENTIAL_PIPELINE_ID) : null)
+    || list.find((p: any) => p.id === pipelineHint)
     || list.find((p: any) => p.id === 'default')
     || list[0];
   const stages = pipeline?.stages || [];
   const label = (s: any) => String(s.label || '');
   let stage = null;
-  // Deposit paid (won) closes the deal. Signing the agreement does not.
+  // Marking won closes the deal. Signing the agreement does not.
   if (event === 'won') {
-    stage = stages.find((s: any) => /closed\s*won/i.test(label(s)) || s.id === 'closedwon');
+    stage = stages.find((s: any) => s.id === CLOSED_WON_STAGE_ID)
+      || stages.find((s: any) => /closed\s*won/i.test(label(s)) || s.id === 'closedwon');
   } else if (event === 'lost') {
     stage = stages.find((s: any) => /closed\s*lost/i.test(label(s)) || s.id === 'closedlost');
   } else {
@@ -195,10 +236,10 @@ async function dealStage(token: string, event: string, pipelineHint?: string) {
       || stages.find((s: any) => /appointment/i.test(label(s)))
       || stages.find((s: any) => s.id === 'presentationscheduled' || s.id === 'appointmentscheduled');
   }
-  const fallbackId = event === 'won' ? 'closedwon' : event === 'lost' ? 'closedlost' : 'presentationscheduled';
+  const fallbackId = event === 'won' ? CLOSED_WON_STAGE_ID : event === 'lost' ? 'closedlost' : 'presentationscheduled';
   const fallbackLabel = event === 'won' ? 'Closed Won' : event === 'lost' ? 'Closed Lost' : 'Presentation Scheduled';
   return {
-    pipelineId: pipeline?.id || 'default',
+    pipelineId: pipeline?.id || (event === 'won' ? RESIDENTIAL_PIPELINE_ID : 'default'),
     stageId: stage?.id || fallbackId,
     stageLabel: stage?.label || fallbackLabel,
   };
@@ -569,14 +610,26 @@ async function moveDeal(admin, token, user, estimate, event) {
   }
   const read = await hubspot(token, `/crm/v3/objects/deals/${estimate.hubspot_deal_id}?properties=pipeline,dealstage`);
   const stage = await dealStage(token, event, read?.properties?.pipeline);
+  const properties: Record<string, string> = { pipeline: stage.pipelineId, dealstage: stage.stageId };
+  if (event === 'won') {
+    const day = phoenixCloseDate(estimate.won_at || estimate.document?.wonAt);
+    properties.closedate = `${day}T07:00:00.000Z`;
+  }
   await loggedWrite(admin, token, `/crm/v3/objects/deals/${estimate.hubspot_deal_id}`, {
     method: 'PATCH',
-    body: JSON.stringify({ properties: { pipeline: stage.pipelineId, dealstage: stage.stageId } }),
+    body: JSON.stringify({ properties }),
   }, { ...audit, action: event === 'won' ? 'deal.won' : 'deal.reopen', hubspotObject: 'deal', hubspotId: String(estimate.hubspot_deal_id), detail: { stage: stage.stageLabel } });
   return { stageLabel: stage.stageLabel };
 }
 
-async function winEstimate(admin, token, user, estimate) {
+async function winEstimate(admin: any, token: string, user: any, estimate: any, payload: any = {}) {
+  const doc = estimate.document || {};
+  const amount = payload.amountPaid ?? doc.amountPaid ?? estimate.amount_paid;
+  const method = payload.paymentMethod || doc.paymentMethod || estimate.payment_method || '';
+  const other = payload.paymentMethodOther || doc.paymentMethodOther || '';
+  const note = payload.paymentNote || doc.paymentNote || estimate.payment_note || '';
+  const wonAt = payload.wonAt || doc.wonAt || estimate.won_at || new Date().toISOString();
+  estimate.won_at = wonAt;
   let stageLabel = null;
   try {
     const moved = await moveDeal(admin, token, user, estimate, 'won');
@@ -584,11 +637,40 @@ async function winEstimate(admin, token, user, estimate) {
   } catch (err) {
     return json(502, { ok: false, error: err instanceof Error ? err.message : 'HubSpot deal was not moved' });
   }
-  const wonAt = new Date().toISOString();
-  const { error } = await admin.from('estimates').update({ status: 'won', won_at: wonAt, deposit_paid_at: wonAt }).eq('id', estimate.id);
+  if (estimate.hubspot_deal_id) {
+    try {
+      const { data: owner } = await admin.from('profiles').select('full_name, email').eq('id', user.id).maybeSingle();
+      const body = wonDealNote({
+        amount,
+        method,
+        other,
+        note,
+        rep: payload.wonBy || doc.wonBy || owner?.full_name || owner?.email || '',
+      });
+      await attachNote(token, String(estimate.hubspot_deal_id), body, { admin, actorId: user.id, estimateId: estimate.id });
+    } catch {
+      // The stage change already succeeded. The note error is in assistant_audit.
+    }
+  }
+  const paymentMethod = method === 'Other' && other ? `Other: ${other}` : method;
+  const wonOn = phoenixCloseDate(wonAt);
+  const full = {
+    status: 'won',
+    won_at: wonAt,
+    deposit_paid_at: wonAt,
+    amount_paid: Number.isFinite(Number(amount)) ? Number(amount) : null,
+    payment_method: paymentMethod || null,
+    payment_note: note || null,
+    won_by: user.id,
+    won_on: wonOn,
+  };
+  const { error } = await admin.from('estimates').update(full).eq('id', estimate.id);
   if (error) {
-    const retry = await admin.from('estimates').update({ status: 'won', won_at: wonAt }).eq('id', estimate.id);
-    if (retry.error) return json(500, { ok: false, error: retry.error.message });
+    const retry = await admin.from('estimates').update({ status: 'won', won_at: wonAt, deposit_paid_at: wonAt }).eq('id', estimate.id);
+    if (retry.error) {
+      const last = await admin.from('estimates').update({ status: 'won', won_at: wonAt }).eq('id', estimate.id);
+      if (last.error) return json(500, { ok: false, error: last.error.message });
+    }
   }
   const { data: openRows } = await admin.from('follow_ups').select('id, hubspot_task_id').eq('estimate_id', estimate.id).eq('status', 'open');
   for (const row of openRows || []) {
@@ -829,7 +911,7 @@ Deno.serve(async (req) => {
   if (!estimate || estimate.deleted_at) return json(404, { ok: false, error: 'Estimate not found' });
   if (estimate.owner_id !== user.id && profile?.role !== 'admin') return json(403, { ok: false, error: 'Not your estimate' });
   if (event === 'lost') return loseEstimate(admin, token, user, estimate);
-  if (event === 'won') return winEstimate(admin, token, user, estimate);
+  if (event === 'won') return winEstimate(admin, token, user, estimate, payload);
   if (event === 'reopen') return reopenEstimate(admin, token, user, profile, estimate);
 
   try {
