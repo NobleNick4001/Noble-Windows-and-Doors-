@@ -512,3 +512,9 @@ if (errs.length) {
   process.exit(1);
 }
 console.log(`ok  OneLink ${windows} windows, doors, PureView, upcharges. V250 XO 36x24 $${win('V250', 'hslider', 36, 24).toFixed(2)}  V300 standard 71.5x79.5 $${win('V300', '2panel', 71.5, 79.5).toFixed(2)}  V300 custom 72x80 $${win('V300', '2panel', 72, 80).toFixed(2)}`);
+
+const swCache = readFileSync(new URL('../sw.js', import.meta.url), 'utf8');
+if (!swCache.includes("const CACHE = 'nwd-sales-v104-commission'")) {
+  console.error('FAIL service worker cache should be nwd-sales-v104-commission');
+  process.exitCode = 1;
+}

@@ -258,3 +258,9 @@ for (const [type, fin, w, h] of common) {
   console.log([names[type], fin, `${w}x${h}`, old, unit, real].join('\t'));
 }
 console.log(`ok  ${points.length} iQ points, all >= Andersen customer (closest $${minOver.toFixed(2)} over)`);
+
+const swCache = readFileSync(new URL('../sw.js', import.meta.url), 'utf8');
+if (!swCache.includes("const CACHE = 'nwd-sales-v104-commission'")) {
+  console.error('FAIL service worker cache should be nwd-sales-v104-commission');
+  process.exitCode = 1;
+}

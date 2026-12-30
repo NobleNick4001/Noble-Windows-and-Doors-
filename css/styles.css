@@ -430,6 +430,20 @@ nav a.on .nav-badge{background:#14171a;color:#fff;box-shadow:0 0 0 2px var(--ora
 button.metric,button.sales-box{text-align:left;width:100%}
 .sales-box{display:flex;flex-direction:column;gap:.15rem;background:#fff;border:1px solid var(--line);border-radius:12px;padding:.7rem .8rem;color:var(--ink)}
 .sales-box.history{flex-direction:row;justify-content:space-between;align-items:center;width:100%;margin:.35rem 0}
+.commission-card{border-color:var(--navy)}
+.commission-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(148px,1fr));gap:.55rem;margin:.4rem 0 .7rem}
+.commission-box{background:#fff;border:1.5px solid var(--blue);border-radius:12px;padding:.7rem .8rem}
+.commission-box.earned{border-color:var(--orange);background:var(--orange-soft)}
+.commission-box.combined{border-color:var(--navy);background:var(--navy);color:#fff}
+.commission-box span{display:block;color:var(--mut);font-size:.75rem;font-weight:700}
+.commission-box.combined span{color:#d5dbe3}
+.commission-box b{display:block;margin-top:.15rem;color:var(--navy);font-size:1.2rem}
+.commission-box.combined b{color:#fff}
+.commission-job{display:flex;flex-direction:column;gap:.2rem;background:#fff;border:1px solid var(--line);border-radius:12px;padding:.7rem .8rem;margin:.4rem 0}
+.commission-job .row-top{display:flex;justify-content:space-between;gap:.7rem;align-items:flex-start}
+.commission-flag{display:inline-block;background:var(--orange-soft);color:var(--navy);border:1px solid var(--orange);border-radius:999px;font-size:.72rem;font-weight:800;padding:.1rem .5rem}
+.commission-note{display:inline-block;background:#fff;color:var(--navy);border:1px solid var(--blue);border-radius:999px;font-size:.72rem;font-weight:800;padding:.1rem .5rem}
+.commission-draw{margin-top:.4rem}
 .sales-table{min-width:640px}
 .mom-up{color:var(--ok);font-weight:800}
 .mom-down{color:var(--bad);font-weight:800}
