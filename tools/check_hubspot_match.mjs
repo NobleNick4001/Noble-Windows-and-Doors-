@@ -138,3 +138,9 @@ if (!client.includes("mode: 'preview'") || !client.includes('createNew: true')) 
 
 if (process.exitCode) console.error('hubspot match check failed');
 else console.log('hubspot match check ok');
+
+const swCache = readFileSync(new URL('../sw.js', import.meta.url), 'utf8');
+if (!swCache.includes("const CACHE = 'nwd-sales-v105-quote-layout'")) {
+  console.error('FAIL service worker cache should be nwd-sales-v105-quote-layout');
+  process.exitCode = 1;
+}

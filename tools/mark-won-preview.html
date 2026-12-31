@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mark as won preview</title>
+<link rel="stylesheet" href="../css/styles.css">
+</head>
+<body>
+<header class="top">
+  <a class="brand" href="#"><img src="../assets/noble-logo-trim.png" alt="Noble Windows &amp; Doors LLC"></a>
+  <nav class="primary" id="nav">
+    <a href="#estimate"><span class="nl">Estimate</span></a>
+    <a href="#saved" class="on"><span class="nl">Mine</span></a>
+  </nav>
+  <div id="account"><span class="who">Alex Rivera</span></div>
+</header>
+<main id="app"></main>
+<script type="module">
+import { h, fmt } from '../js/core.js';
+import { emptyWonDraft, markWonModal, wonSummary } from '../js/mark-won.js';
+
+const shot = new URLSearchParams(location.search).get('shot') || 'button';
+const total = 9000;
+const wonAt = '2026-12-30T01:52:00.000Z'; // 6:52 PM Phoenix on Dec 29
+const estimate = {
+  id: 'alex-1',
+  number: 'NWD-1042',
+  status: shot === 'won' ? 'won' : 'presented',
+  customer: { name: 'Alex Rivera', address: '1842 E Camelback Rd, Phoenix, AZ', phone: '(602) 555-0142' },
+  amountPaid: 5400,
+  paymentMethod: 'Check',
+  paymentNote: 'Paid at the kitchen table',
+  wonAt,
+  wonBy: 'Alex Rivera',
+};
+
+function estimateCard() {
+  const page = h('div', { class: 'page est', id: 'preview-estimate' },
+    h('div', {},
+      h('h1', {}, 'Estimate'),
+      h('div', { class: 'muted' }, `${estimate.number} · December 29, 2026 · ${estimate.status === 'won' ? 'Won' : 'Shown'}`),
+      estimate.status === 'won' ? h('p', { class: 'fine won-summary', id: 'won-summary' }, wonSummary(estimate)) : null),
+    h('div', { class: 'card' },
+      h('h3', {}, 'Customer'),
+      h('p', {}, h('b', {}, estimate.customer.name)),
+      h('p', { class: 'muted' }, estimate.customer.address),
+      h('p', {}, 'Total ', h('b', {}, fmt(total))),
+      h('p', {}, 'Deposit (60%) ', h('b', { id: 't-deposit' }, fmt(5400)))),
+    h('div', { class: 'row wrap gap' },
+      estimate.status === 'presented' ? h('button', { type: 'button', class: 'btn primary', id: 'btn-deposit' }, 'Mark as won') : null,
+      estimate.status === 'presented' ? h('button', { type: 'button', class: 'btn danger', id: 'btn-lost' }, 'No') : null,
+      h('a', { class: 'btn', href: '#' }, 'PDF')));
+  return page;
+}
+
+function leadCard() {
+  return h('div', { class: 'page', id: 'lead-detail' },
+    h('div', { class: 'card', id: 'lead-won' },
+      h('h1', {}, 'Alex Rivera'),
+      h('p', { id: 'lead-won-summary' }, wonSummary(estimate)),
+      h('p', { class: 'fine' }, 'Lead closed as won.')));
+}
+
+const root = document.getElementById('app');
+if (shot === 'won') {
+  root.replaceChildren(estimateCard(), leadCard());
+} else {
+  const page = estimateCard();
+  if (shot === 'empty' || shot === 'filled') {
+    const draft = emptyWonDraft(total);
+    if (shot === 'filled') {
+      draft.amount = '5400';
+      draft.method = 'Check';
+      draft.note = 'Paid at the kitchen table';
+    }
+    page.append(markWonModal({
+      customer: estimate.customer.name,
+      total,
+      draft,
+      busy: false,
+      onDraft: () => {},
+      onCancel: () => {},
+      onConfirm: () => {},
+    }));
+  }
+  root.replaceChildren(page);
+}
+</script>
+</body>
+</html>

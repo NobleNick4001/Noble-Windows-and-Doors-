@@ -194,3 +194,9 @@ if (errs.length) {
 console.log(`ok  PRL 3x144x96 dealer $${aq.cost} customer $${ap.unit} install $2000`);
 console.log(`ok  PRL thermal+screen dealer $${bq.cost} customer $${bp.unit}`);
 console.log(`ok  PRL bifold dealer $${cq.cost} customer $${cp.unit} bottom $${bottom.cost}`);
+
+const swCache = readFileSync(new URL('../sw.js', import.meta.url), 'utf8');
+if (!swCache.includes("const CACHE = 'nwd-sales-v105-quote-layout'")) {
+  console.error('FAIL service worker cache should be nwd-sales-v105-quote-layout');
+  process.exitCode = 1;
+}

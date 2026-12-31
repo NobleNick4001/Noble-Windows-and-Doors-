@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 // Scaled elevations: every quoted style, several sizes, aspect ratio held (or capped).
 import { windowDrawingSVG, fitDrawing, archRiseInches, canonicalType, DRAWING_TYPES, ASPECT_CAP } from '../js/drawings.js';
 import { formatInches } from '../js/core.js';
@@ -132,3 +133,9 @@ if (failed) {
   process.exit(1);
 }
 console.log('drawing check ok (' + quoted.length + ' styles)');
+
+const swCache = readFileSync(new URL('../sw.js', import.meta.url), 'utf8');
+if (!swCache.includes("const CACHE = 'nwd-sales-v105-quote-layout'")) {
+  console.error('FAIL service worker cache should be nwd-sales-v105-quote-layout');
+  process.exitCode = 1;
+}

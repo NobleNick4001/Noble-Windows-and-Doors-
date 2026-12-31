@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 // Rep starting margin and discount floor. Run: node tools/check_rep_margins.mjs
 import { data, settings, priceWindow, totals, dealerToCustomer, scaleFromRetail, setMarginProfile, clearMarginProfile, validateMarginPercents, FLOOR_MESSAGE } from '../js/core.js';
 
@@ -60,3 +61,9 @@ if (!validateMarginPercents('65', '39')) fail('floor under 40 should be rejected
 
 if (process.exitCode) console.error('rep margin check failed');
 else console.log('rep margin check ok', { at65: 1000 / 0.35, floor, promoFloor });
+
+const swCache = readFileSync(new URL('../sw.js', import.meta.url), 'utf8');
+if (!swCache.includes("const CACHE = 'nwd-sales-v105-quote-layout'")) {
+  console.error('FAIL service worker cache should be nwd-sales-v105-quote-layout');
+  process.exitCode = 1;
+}

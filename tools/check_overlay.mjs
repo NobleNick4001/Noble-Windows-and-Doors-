@@ -166,8 +166,8 @@ else ok('4-corner homography');
 for (const needle of ['data/overlay-specs.json', 'js/overlay-render.js']) {
   if (!sw.includes(needle)) fail('service worker should precache ' + needle);
 }
-if (!sw.includes('nwd-sales-v101-quote-layout')) fail('cache should be v101');
-else ok('cache nwd-sales-v101-quote-layout');
+if (!sw.includes('nwd-sales-v105-quote-layout')) fail('cache should be v105');
+else ok('cache nwd-sales-v105-quote-layout');
 const face = visibleFace(specs, 'V300');
 const face4 = visibleFace(specs, 'V400');
 if (Math.abs(face.block - 2.5625) > 0.001) fail('V300 block face should be 2-9/16, got ' + face.block);

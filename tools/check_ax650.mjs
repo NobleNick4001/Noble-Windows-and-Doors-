@@ -118,3 +118,9 @@ if (errs.length) {
   process.exit(1);
 }
 console.log('ok  AX650 replacement customer prices, flat bands, pocket models, and Installation TBD');
+
+const swCache = readFileSync(new URL('../sw.js', import.meta.url), 'utf8');
+if (!swCache.includes("const CACHE = 'nwd-sales-v105-quote-layout'")) {
+  console.error('FAIL service worker cache should be nwd-sales-v105-quote-layout');
+  process.exitCode = 1;
+}

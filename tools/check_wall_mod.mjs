@@ -45,7 +45,7 @@ const page = readFileSync(new URL('../js/pages/prl-ui.js', import.meta.url), 'ut
 has(page, 'Wall modification', 'the multi-slide and bifold builder has the section');
 has(page, 'wall-mod-structural', 'structural is a choice');
 has(page, 'wall-mod-nonstructural', 'non-structural is a choice');
-has(readFileSync(new URL('../sw.js', import.meta.url), 'utf8'), "const CACHE = 'nwd-sales-v101-quote-layout'", 'service worker cache was bumped');
+has(readFileSync(new URL('../sw.js', import.meta.url), 'utf8'), "const CACHE = 'nwd-sales-v105-quote-layout'", 'service worker cache was bumped');
 has(readFileSync(new URL('../sw.js', import.meta.url), 'utf8'), 'js/wall-mod.js', 'the wall module is cached');
 
 if (process.exitCode) console.error('wall mod check failed');

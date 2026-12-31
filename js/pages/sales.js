@@ -1,8 +1,9 @@
 import { h, fmt, estimates, totals, toast } from '../core.js';
 import { mineTabs } from '../mine-tabs.js';
 import {
-  isAdmin, userId, loadFollowUps, loadSalesExtras, syncFromHubspot, completeFollowUp, snoozeFollowUp, logHubspotNote, loadAdminSales, setProfilePhone,
+  isAdmin, userId, loadFollowUps, loadSalesExtras, syncFromHubspot, completeFollowUp, snoozeFollowUp, logHubspotNote, loadAdminSales, setProfilePhone, loadCommissionPeople,
 } from '../cloud.js';
+import { commissionSnapshot } from '../commission.js';
 import {
   currentMonth, dueBucket, formatCloseRate, formatMonth, formatPhoenix, formatSyncedAgo, invalidLeadIndex, isDueOrOverdue, isStalledDeal, momChange, monthFromKey, monthKey, monthMetrics, shiftMonth,
 } from '../../supabase/functions/_shared/assistant.js';
@@ -83,8 +84,73 @@ export function dashboardView(model, actions = {}) {
     card('Invalid', String(m.invalidCount || 0), 'Not in close rate', 'invalid-count')));
   page.append(outcomeCard('sales-won', 'Deposits paid', m.won, 'won', 'No deposits this month.'));
   page.append(outcomeCard('sales-lost', 'No', m.lost, 'lost', 'No losses this month.'));
+  if (model.commission) page.append(commissionView(model.commission, model.commissionAdmin, actions));
   page.append(followHelp(model.help || {}, actions));
   return page;
+}
+
+function commissionBox(label, value, kind, id) {
+  return h('div', { class: 'commission-box' + (kind ? ' ' + kind : ''), id },
+    h('span', {}, label),
+    h('b', {}, value));
+}
+
+function commissionJob(row) {
+  const flags = [];
+  if (row.projected) flags.push(h('span', { class: 'commission-flag', id: 'commission-projected-' + row.id }, 'Projected'));
+  if (row.belowBenchmark) flags.push(h('span', { class: 'commission-flag', id: 'commission-below-' + row.id }, 'Sold under the 40% material price'));
+  if (row.splitCapped) flags.push(h('span', { class: 'commission-note', id: 'commission-cap-' + row.id }, 'Above 55% – split capped'));
+  return h('div', { class: 'commission-job', id: (row.projected ? 'commission-open-' : 'commission-won-') + row.id },
+    h('div', { class: 'row-top' },
+      h('div', {},
+        h('b', {}, row.customer || 'Customer'),
+        h('div', { class: 'fine' }, row.whenLabel || '')),
+      h('div', {},
+        h('div', { class: 'fine' }, 'Sale ' + fmt(row.saleTotal)),
+        h('b', {}, (row.projected ? 'Projected ' : '') + fmt(row.commission)))),
+    flags.length ? h('div', { class: 'row gap wrap' }, ...flags) : null);
+}
+
+function commissionView(model, admin, actions = {}) {
+  const cardEl = h('div', { class: 'card commission-card', id: 'sales-commission' },
+    h('h3', {}, 'Commission'),
+    h('p', { class: 'fine', id: 'commission-month' }, model.monthLabel || ''));
+  if (admin?.picker) {
+    const select = h('select', {
+      id: 'commission-rep',
+      onchange: (ev) => actions.onPickRep?.(ev.target.value),
+    },
+      h('option', { value: 'all' }, 'All'),
+      ...(admin.reps || []).map((rep) => h('option', { value: rep.id, selected: admin.picked === rep.id ? true : null }, rep.name)));
+    if (admin.picked === 'all') select.value = 'all';
+    cardEl.append(h('label', { class: 'field' }, h('span', { class: 'lbl' }, 'Rep'), select));
+  }
+  if (admin?.picked === 'all' && admin.byRep?.length) {
+    admin.byRep.forEach((rep) => {
+      cardEl.append(h('div', { class: 'commission-job', id: 'commission-rep-' + rep.id },
+        h('b', {}, rep.name),
+        h('div', { class: 'line' }, h('span', {}, 'Earned'), h('b', {}, fmt(rep.earned))),
+        h('div', { class: 'line' }, h('span', {}, 'Projected'), h('b', {}, fmt(rep.projected))),
+        h('div', { class: 'line' }, h('span', {}, 'Earned plus projected'), h('b', {}, fmt(rep.combined)))));
+    });
+  }
+  cardEl.append(h('div', { class: 'commission-grid', id: 'commission-totals' },
+    commissionBox('Earned commission', fmt(model.earned), 'earned', 'commission-earned'),
+    commissionBox('Projected', fmt(model.projected), '', 'commission-projected'),
+    commissionBox('Earned plus projected', fmt(model.combined), 'combined', 'commission-combined')));
+  cardEl.append(h('h3', {}, 'Won jobs this month'));
+  if (!model.won.length) cardEl.append(h('p', { class: 'fine' }, 'No won jobs this month.'));
+  else model.won.forEach((row) => cardEl.append(commissionJob(row)));
+  cardEl.append(h('h3', {}, 'Open jobs this month'));
+  if (!model.open.length) cardEl.append(h('p', { class: 'fine' }, 'No open jobs this month.'));
+  else model.open.forEach((row) => cardEl.append(commissionJob(row)));
+  cardEl.append(h('div', { class: 'commission-draw', id: 'commission-draw' },
+    h('div', { class: 'line' }, h('span', {}, 'Draw paid this month'), h('b', {}, fmt(model.draw.paid))),
+    h('p', { class: 'fine' }, model.draw.reps
+      ? `${model.draw.reps} reps × ${model.draw.weeks} week${model.draw.weeks === 1 ? '' : 's'} × ${fmt(model.draw.weekly)}`
+      : `${model.draw.weeks} week${model.draw.weeks === 1 ? '' : 's'} × ${fmt(model.draw.weekly)}`),
+    h('div', { class: 'line' }, h('span', {}, 'Commission minus draws'), h('b', { id: 'commission-minus-draws' }, fmt(model.minusDraws)))));
+  return cardEl;
 }
 
 function plainField(field) {
@@ -232,6 +298,7 @@ export function toMetricEstimate(e) {
 let pickedKey = '';
 let salesNotice = '';
 let salesNoticeOk = false;
+let pickedRep = 'all';
 
 function helpFrom(rows, stalled, leads) {
   return {
@@ -271,10 +338,14 @@ export async function renderRep(root, monthToken) {
   const month = requested.start > current.start ? current : requested;
   pickedKey = monthKey(month);
   const uid = userId();
-  const mine = estimates.list().filter((e) => !e.deletedAt && (!uid || !e.ownerId || e.ownerId === uid || isAdmin()));
-  const owned = isAdmin() ? mine : mine.filter((e) => !e.ownerId || e.ownerId === uid);
+  const mine = estimates.list().filter((e) => !e.deletedAt && (!uid || e.ownerId === uid || (!e.ownerId && !isAdmin()) || isAdmin()));
+  const owned = isAdmin() ? mine : mine.filter((e) => e.ownerId === uid || !e.ownerId);
   root.replaceChildren(h('div', { class: 'page' }, h('h1', {}, 'Sales'), h('p', { class: 'muted' }, 'Loading this month…')));
-  const [extras, follow] = await Promise.all([loadSalesExtras(), loadFollowUps()]);
+  const [extras, follow, people] = await Promise.all([
+    loadSalesExtras(),
+    loadFollowUps(),
+    isAdmin() ? loadCommissionPeople() : Promise.resolve({ people: [] }),
+  ]);
   const appLeads = extras.appLeads || [];
   const invalid = invalidLeadIndex(appLeads);
   const metricEstimates = owned
@@ -311,7 +382,47 @@ export async function renderRep(root, monthToken) {
       const res = await logHubspotNote(row.estimateId ? { estimateId: row.estimateId, note } : { hubspotObject: row.hubspotObject, hubspotId: row.hubspotId, note });
       toast(res.ok ? 'Note logged.' : (res.error || 'Note was not saved.'));
     },
+    onPickRep: (id) => { pickedRep = id || 'all'; renderRep(root, monthKey(month)); },
   };
+  let salesReps = (people.people || []).filter((p) => p.role === 'sales').map((p) => ({ id: p.id, name: p.full_name || p.email }));
+  if (isAdmin() && !salesReps.length) {
+    const seen = new Map();
+    for (const row of owned) {
+      if (row.ownerId && !seen.has(row.ownerId)) seen.set(row.ownerId, row.ownerName || 'Rep');
+    }
+    salesReps = [...seen.entries()].map(([id, name]) => ({ id, name }));
+  }
+  if (isAdmin() && pickedRep !== 'all' && !salesReps.some((rep) => rep.id === pickedRep)) pickedRep = 'all';
+  const commissionOwner = isAdmin() ? (pickedRep === 'all' ? null : pickedRep) : uid;
+  const commissionRows = isAdmin()
+    ? owned.filter((e) => !commissionOwner || e.ownerId === commissionOwner)
+    : owned.filter((e) => !e.ownerId || e.ownerId === uid);
+  const commission = {
+    ...commissionSnapshot({
+      estimates: commissionRows,
+      ownerId: isAdmin() ? commissionOwner : null,
+      month,
+      now,
+    }),
+    monthLabel: formatMonth(month),
+  };
+  if (isAdmin() && pickedRep === 'all' && salesReps.length) {
+    commission.draw = {
+      ...commission.draw,
+      paid: Math.round(commission.draw.paid * salesReps.length * 100) / 100,
+      reps: salesReps.length,
+    };
+    commission.minusDraws = Math.round((commission.earned - commission.draw.paid) * 100) / 100;
+  }
+  const commissionAdmin = isAdmin() ? {
+    picker: true,
+    picked: pickedRep,
+    reps: salesReps,
+    byRep: pickedRep === 'all' ? salesReps.map((rep) => {
+      const snap = commissionSnapshot({ estimates: owned, ownerId: rep.id, month, now });
+      return { id: rep.id, name: rep.name, earned: snap.earned, projected: snap.projected, combined: snap.combined };
+    }) : [],
+  } : null;
   const page = dashboardView({
     month,
     atCurrent: monthKey(month) === monthKey(current),
@@ -321,6 +432,8 @@ export async function renderRep(root, monthToken) {
     notice: salesNotice,
     noticeOk: salesNoticeOk,
     help: helpFrom(dueRows, stalled, hubLeads),
+    commission,
+    commissionAdmin,
   }, actions);
   page.prepend(mineTabs('sales'));
   root.replaceChildren(page);

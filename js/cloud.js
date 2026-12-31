@@ -193,6 +193,8 @@ export function fromRow(row) {
   if (row.signed_at) e.signedAt = row.signed_at;
   if (row.lost_at) e.lostAt = row.lost_at;
   if (row.won_at) e.wonAt = row.won_at;
+  if (row.won_on) e.wonOn = row.won_on;
+  if (row.deposit_paid_at) e.depositPaidAt = row.deposit_paid_at;
   if (row.sent_at) e.sentAt = row.sent_at;
   if (row.sent_to) e.sentTo = row.sent_to;
   if (row.updated_at) e.updated = Date.parse(row.updated_at);
@@ -506,7 +508,7 @@ async function insertContract(sb, e, ownerId) {
 }
 
 async function pull(sb) {
-  const { data, error } = await sb.from('estimates').select('id, owner_id, status, document, hubspot_contact_id, hubspot_deal_id, presented_at, signed_at, won_at, lost_at, sent_at, sent_to, updated_at, deleted_at, profiles!owner_id(full_name, email), contracts(id, signed_at)').order('updated_at', { ascending: false });
+  const { data, error } = await sb.from('estimates').select('id, owner_id, status, document, hubspot_contact_id, hubspot_deal_id, presented_at, signed_at, won_at, won_on, deposit_paid_at, lost_at, sent_at, sent_to, updated_at, deleted_at, profiles!owner_id(full_name, email), contracts(id, signed_at)').order('updated_at', { ascending: false });
   if (error || !data) return;
   const queued = new Set(loadQueue().map((q) => q.remoteId));
   const gone = loadTombstones();
@@ -550,12 +552,20 @@ export async function syncHubspot(e, event, opts = {}) {
   try {
     const body = { estimateId: e.remoteId, event };
     if (opts.followUp) body.followUp = true;
+    if (event === 'won') {
+      body.amountPaid = e.amountPaid;
+      body.paymentMethod = e.paymentMethod || '';
+      body.paymentMethodOther = e.paymentMethodOther || '';
+      body.paymentNote = e.paymentNote || '';
+      body.wonBy = e.wonBy || '';
+      body.wonAt = e.wonAt || '';
+    }
     const choice = hubspotChoice(e);
     if (choice) body.choice = choice;
     const { data, error } = await sb.functions.invoke('hubspot-sync', { body });
     if (error || !data?.ok) {
       if (!opts.quiet) toast('Saved. HubSpot sync is not available yet.');
-      return { ok: false, skipped: true };
+      return { ok: false, skipped: event !== 'won', error: data?.error || error?.message || '' };
     }
     if (data.hubspot_contact_id) e.hubspotContactId = data.hubspot_contact_id;
     if (data.hubspot_deal_id) e.hubspotDealId = data.hubspot_deal_id;
@@ -564,9 +574,9 @@ export async function syncHubspot(e, event, opts = {}) {
     else delete e.hubspotPossibleMatch;
     origSave(e);
     return { ok: true, data };
-  } catch {
+  } catch (err) {
     if (!opts.quiet) toast('Saved. HubSpot sync is not available yet.');
-    return { ok: false, skipped: true };
+    return { ok: false, skipped: event !== 'won', error: err instanceof Error ? err.message : '' };
   }
 }
 
@@ -670,21 +680,64 @@ export async function markLost(e) {
   return hub || { ok: false, skipped: true };
 }
 
-export async function markWon(e) {
-  if (e.status !== 'signed') {
-    toast('Sign the agreement before marking the deposit paid.');
+export async function markWon(e, payment = {}) {
+  if (e.status !== 'presented' && e.status !== 'signed') {
+    toast('Show the estimate before marking it won.');
+    return { ok: false };
+  }
+  const amount = Number(String(payment.amount ?? e.amountPaid ?? '').toString().replace(/[$,\s]/g, ''));
+  const method = String(payment.method || e.paymentMethod || '').trim();
+  const other = String(payment.other || e.paymentMethodOther || '').trim();
+  if (!(amount > 0) || !method) {
+    toast('Enter the amount paid and how they paid.');
+    return { ok: false };
+  }
+  if (method === 'Other' && !other) {
+    toast('Enter how they paid.');
     return { ok: false };
   }
   ensureRemote(e);
+  const who = currentProfile();
   e.status = 'won';
   e.wonAt = new Date().toISOString();
   e.depositPaidAt = e.wonAt;
+  e.amountPaid = Math.round(amount * 100) / 100;
+  e.paymentMethod = method;
+  e.paymentMethodOther = other;
+  e.paymentNote = String(payment.note || '').trim();
+  e.wonBy = who?.full_name || who?.email || '';
+  e.wonById = me || e.ownerId || '';
+  e.hubspotWonPending = true;
   estimates.save(e);
   addOps(e.remoteId, ['won']);
   const hub = await flushFocused(e.remoteId);
-  if (hub?.ok) toast('Deposit paid. HubSpot deal moved to Closed Won.');
-  else toast('Deposit paid and saved. HubSpot sync is not available yet.');
-  return hub || { ok: false, skipped: true };
+  if (hub?.ok) {
+    delete e.hubspotWonPending;
+    estimates.save(e);
+    toast('Marked won. HubSpot deal moved to Closed Won.');
+  } else {
+    e.hubspotWonPending = true;
+    estimates.save(e);
+    toast('Marked won and saved. HubSpot will sync.');
+  }
+  return hub || { ok: false, skipped: false };
+}
+
+export async function retryWonSync(e) {
+  if (!e || e.status !== 'won') return { ok: false };
+  ensureRemote(e);
+  addOps(e.remoteId, ['won']);
+  const hub = await flushFocused(e.remoteId);
+  if (hub?.ok) {
+    delete e.hubspotWonPending;
+    estimates.save(e);
+    toast('HubSpot deal moved to Closed Won.');
+  } else {
+    e.hubspotWonPending = true;
+    estimates.save(e);
+    toast('Saved. HubSpot will sync.');
+  }
+  return hub || { ok: false, skipped: false };
 }
 
 export async function reopenEstimate(e) {
@@ -694,6 +747,14 @@ export async function reopenEstimate(e) {
   e.status = 'presented';
   delete e.wonAt;
   delete e.lostAt;
+  delete e.amountPaid;
+  delete e.paymentMethod;
+  delete e.paymentMethodOther;
+  delete e.paymentNote;
+  delete e.wonBy;
+  delete e.wonById;
+  delete e.hubspotWonPending;
+  delete e.depositPaidAt;
   estimates.save(e);
   addOps(e.remoteId, ['reopen']);
   const hub = await flushFocused(e.remoteId);
@@ -844,6 +905,15 @@ export async function loadSalesExtras() {
       customer: row.estimates?.customer_name || 'Customer',
     })),
   };
+}
+
+export async function loadCommissionPeople() {
+  if (!isAdmin()) return { people: [] };
+  const sb = await getSupabase();
+  if (!sb) return { error: 'Sign in to open commission.', people: [] };
+  const { data, error } = await sb.from('profiles').select('id, email, full_name, role').order('full_name');
+  if (error) return { error: error.message, people: [] };
+  return { people: data || [] };
 }
 
 export async function loadAdminSales() {

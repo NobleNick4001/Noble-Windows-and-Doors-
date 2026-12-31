@@ -134,3 +134,9 @@ for (const l of lines) {
   minOver = Math.min(minOver, materialUnitPrice(l) - l.expectedMinUnitPrice);
 }
 console.log(`ok  ${lines.length} validation lines, non-Andersen >= quote (min margin $${minOver.toFixed(2)})  Andersen XO white 70x60 $1,041  labor $385 separate`);
+
+const swCache = readFileSync(new URL('../sw.js', import.meta.url), 'utf8');
+if (!swCache.includes("const CACHE = 'nwd-sales-v105-quote-layout'")) {
+  console.error('FAIL service worker cache should be nwd-sales-v105-quote-layout');
+  process.exitCode = 1;
+}

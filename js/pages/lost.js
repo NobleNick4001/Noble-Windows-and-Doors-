@@ -1,4 +1,7 @@
 import { h, fmt } from '../core.js';
+import { markWonModal } from '../mark-won.js';
+
+export { markWonModal };
 
 export function lostConfirm({ customer, total, busy, onCancel, onConfirm }) {
   const amount = total == null ? '' : ` (${fmt(total)})`;
@@ -11,15 +14,8 @@ export function lostConfirm({ customer, total, busy, onCancel, onConfirm }) {
         h('button', { type: 'button', class: 'btn danger', id: 'lost-confirm-yes', disabled: busy ? true : null, onclick: onConfirm }, busy ? 'Saving…' : 'Mark no'))));
 }
 
-export function wonConfirm({ customer, total, busy, onCancel, onConfirm }) {
-  const amount = total == null ? '' : ` (${fmt(total)})`;
-  return h('div', { class: 'modal', id: 'won-confirm', role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'won-confirm-title' },
-    h('div', { class: 'modal-card' },
-      h('h3', { id: 'won-confirm-title' }, 'Mark the deposit paid?'),
-      h('p', {}, `${customer || 'This customer'}${amount} counts as a sale. The HubSpot deal moves to Closed Won. A signature alone does not.`),
-      h('div', { class: 'row gap wrap' },
-        h('button', { type: 'button', class: 'btn', id: 'won-cancel', onclick: onCancel }, 'Cancel'),
-        h('button', { type: 'button', class: 'btn primary', id: 'won-confirm-yes', disabled: busy ? true : null, onclick: onConfirm }, busy ? 'Saving…' : 'Deposit paid'))));
+export function wonConfirm(opts) {
+  return markWonModal(opts);
 }
 
 export function deleteConfirm({ customer, busy, onCancel, onConfirm }) {

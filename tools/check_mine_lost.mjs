@@ -74,3 +74,9 @@ has(cloud, 'Only an admin can delete an estimate after it has been presented.', 
 
 if (process.exitCode) console.error('mine lost check failed');
 else console.log('mine lost check ok');
+
+const swCache = readFileSync(new URL('../sw.js', import.meta.url), 'utf8');
+if (!swCache.includes("const CACHE = 'nwd-sales-v105-quote-layout'")) {
+  console.error('FAIL service worker cache should be nwd-sales-v105-quote-layout');
+  process.exitCode = 1;
+}
