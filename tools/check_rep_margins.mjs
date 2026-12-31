@@ -63,7 +63,7 @@ if (process.exitCode) console.error('rep margin check failed');
 else console.log('rep margin check ok', { at65: 1000 / 0.35, floor, promoFloor });
 
 const swCache = readFileSync(new URL('../sw.js', import.meta.url), 'utf8');
-if (!swCache.includes("const CACHE = 'nwd-sales-v104-commission'")) {
-  console.error('FAIL service worker cache should be nwd-sales-v104-commission');
+if (!swCache.includes("const CACHE = 'nwd-sales-v105-quote-layout'")) {
+  console.error('FAIL service worker cache should be nwd-sales-v105-quote-layout');
   process.exitCode = 1;
 }

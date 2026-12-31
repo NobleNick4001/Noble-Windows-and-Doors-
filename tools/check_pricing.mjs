@@ -159,7 +159,7 @@ if (process.exitCode) console.error('pricing check failed');
 else console.log('pricing check ok', { windowsNet: 2016, labor: 845, shipping: 150, tax: 183.46, total: 3194.46, deposit: 1916.68, final: 1277.78, with5pct: 3084.48 });
 
 const swCache = readFileSync(new URL('../sw.js', import.meta.url), 'utf8');
-if (!swCache.includes("const CACHE = 'nwd-sales-v104-commission'")) {
-  console.error('FAIL service worker cache should be nwd-sales-v104-commission');
+if (!swCache.includes("const CACHE = 'nwd-sales-v105-quote-layout'")) {
+  console.error('FAIL service worker cache should be nwd-sales-v105-quote-layout');
   process.exitCode = 1;
 }

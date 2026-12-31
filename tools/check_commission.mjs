@@ -157,7 +157,7 @@ has(cloud, 'if (!isAdmin()) return { people: [] };', 'a sales user cannot load t
 has(cloud, 'won_on, deposit_paid_at', 'won date columns already on the estimate row are read');
 
 const sw = read('../sw.js');
-has(sw, "const CACHE = 'nwd-sales-v104-commission'", 'service worker cache was bumped');
+has(sw, "const CACHE = 'nwd-sales-v105-quote-layout'", 'service worker cache was bumped');
 has(sw, 'js/commission.js', 'commission.js is cached');
 has(sw, 'data/commission.json', 'commission.json is cached');
 
